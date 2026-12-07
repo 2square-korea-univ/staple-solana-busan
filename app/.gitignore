@@ -1,0 +1,6 @@
+node_modules
+dist
+.localnet
+.hallmark
+*.local
+*.tsbuildinfo

@@ -1,0 +1,153 @@
+import { useCallback, useMemo, useState } from "react";
+import { useAnchorWallet, useConnection, useWallet } from "@solana/wallet-adapter-react";
+import { CLUSTER, IS_LOCAL, PROGRAM_ID, RPC_URL } from "../lib/config";
+import { makeProgram, readOnlyWallet } from "../lib/vault";
+import { Actions } from "./Actions";
+import { Activity } from "./Activity";
+import { DemoTools } from "./DemoTools";
+import type { DemoWalletAdapter } from "./demoWallet";
+import { Holdings } from "./Holdings";
+import { type ActionResult, useActions, useChainStatus, useHoldings, useNow, useVault, useVaultAdmin } from "./hooks";
+import { Setup } from "./Setup";
+import { VaultOverview } from "./VaultOverview";
+import { WalletMenu } from "./WalletMenu";
+
+const host = (() => {
+  try {
+    return new URL(RPC_URL).host;
+  } catch {
+    return RPC_URL;
+  }
+})();
+
+export function App({ demo }: { demo: DemoWalletAdapter }) {
+  const { connection } = useConnection();
+  const { publicKey } = useWallet();
+  const anchorWallet = useAnchorWallet();
+  const program = useMemo(
+    () => makeProgram(connection, anchorWallet ?? readOnlyWallet, PROGRAM_ID),
+    [connection, anchorWallet],
+  );
+  const [admin, setAdmin] = useVaultAdmin();
+  const [chain, recheck] = useChainStatus(connection);
+  const vaultQuery = useVault(program, admin, chain === "ok");
+  const [refreshKey, setRefreshKey] = useState(0);
+  const now = useNow();
+
+  const refresh = vaultQuery.refresh;
+  const onSettled = useCallback(() => {
+    refresh();
+    setRefreshKey((value) => value + 1);
+  }, [refresh]);
+  const actions = useActions(onSettled);
+  const run = useCallback(
+    (label: string, action: () => Promise<ActionResult>) => actions.run(label, publicKey, action),
+    [actions, publicKey],
+  );
+
+  const view = vaultQuery.state.status === "ready" ? vaultQuery.state.data : null;
+  const holdings = useHoldings(connection, publicKey, view?.mints ?? [], view?.vault.shareMint ?? null, refreshKey);
+
+  return (
+    <>
+      <header className="bar">
+        <div className="container bar__inner">
+          <a className="wordmark" href="/" aria-label="STAPLE 소개 페이지">
+            staple
+          </a>
+          <p className="bar__network" role="status">
+            <span>{CLUSTER}</span>
+            <span className="mono muted">{host}</span>
+            <span className={chain === "ok" ? "live" : chain === "checking" ? "muted" : "stale"}>
+              {chain === "ok" ? "연결됨" : chain === "checking" ? "확인 중" : chain === "down" ? "응답 없음" : "프로그램 없음"}
+            </span>
+          </p>
+          <WalletMenu sol={holdings?.sol ?? null} />
+        </div>
+      </header>
+
+      {IS_LOCAL && chain === "ok" && <DemoTools view={view} run={run} busy={actions.busy} demo={demo} />}
+
+      <main className="container main">
+        {chain === "checking" && <div className="skeleton" aria-busy="true" aria-label="네트워크 확인 중" />}
+
+        {chain === "down" && (
+          <section className="state" role="alert">
+            <h1>RPC에 닿지 않는다</h1>
+            <p>
+              <span className="mono">{RPC_URL}</span>에서 응답이 없다. 저장소 루트에서 로컬 validator를 켠다.
+            </p>
+            <pre className="code">bash app/scripts/localnet.sh</pre>
+            <button type="button" className="btn btn--quiet" onClick={recheck}>
+              다시 확인
+            </button>
+          </section>
+        )}
+
+        {chain === "no-program" && (
+          <section className="state" role="alert">
+            <h1>프로그램이 배포돼 있지 않다</h1>
+            <p>
+              <span className="mono">{PROGRAM_ID.toBase58()}</span> 계정이 이 네트워크에 없다. 아래 스크립트가
+              프로그램을 배포한다.
+            </p>
+            <pre className="code">bash app/scripts/localnet.sh</pre>
+            <button type="button" className="btn btn--quiet" onClick={recheck}>
+              다시 확인
+            </button>
+          </section>
+        )}
+
+        {chain === "ok" && vaultQuery.state.status === "loading" && (
+          <div className="skeleton" aria-busy="true" aria-label="금고 읽는 중" />
+        )}
+
+        {chain === "ok" && vaultQuery.state.status === "error" && (
+          <section className="state" role="alert">
+            <h1>{vaultQuery.state.error.title}</h1>
+            <p>{vaultQuery.state.error.detail}</p>
+            <button type="button" className="btn btn--quiet" onClick={vaultQuery.refresh}>
+              다시 읽기
+            </button>
+          </section>
+        )}
+
+        {chain === "ok" && vaultQuery.state.status === "ready" && !view && (
+          <Setup program={program} run={run} busy={actions.busy} onOpen={setAdmin} missingAdmin={admin} />
+        )}
+
+        {view && (
+          <div className="workspace">
+            <div className="workspace__main">
+              <VaultOverview view={view} now={now} />
+            </div>
+            <aside className="workspace__side">
+              <Actions
+                key={publicKey?.toBase58() ?? "read-only"}
+                view={view}
+                program={program}
+                holdings={holdings}
+                wallet={publicKey}
+                run={run}
+                busy={actions.busy}
+              />
+              <Holdings view={view} holdings={holdings} />
+            </aside>
+          </div>
+        )}
+
+        {chain === "ok" && <Activity entries={actions.entries} />}
+
+        {view && (
+          <p className="footnote">
+            다른 금고를 보려면{" "}
+            <button type="button" className="link-button" onClick={() => setAdmin(null)}>
+              금고 고르기
+            </button>
+            . 모의 토큰만 쓰는 시연이다. 외부 감사 전이라 실제 자산을 넣지 않는다.
+          </p>
+        )}
+      </main>
+    </>
+  );
+}

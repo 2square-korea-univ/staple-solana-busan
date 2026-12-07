@@ -180,6 +180,88 @@ anchor build
 - 로컬 배포 실측: 프로그램 크기 275,184바이트, 배포에 든 SOL 1.91900616 (대부분 프로그램 계정 임대료)
 - 트랜잭션별 수수료와 연산량은 hackathon/demo-log.md에 있다
 
+## 웹 앱 (app/)
+
+랜딩 페이지(`/`)와 금고 앱(`/app/`)이다. Vite 6, React 18, Solana wallet-adapter, Anchor IDL 클라이언트(`@anchor-lang/core` 1.2.2)로 만들었다. 기본 네트워크는 로컬 validator다.
+
+### 로컬에서 돌리기
+
+저장소 루트에서 돌린다.
+
+```sh
+anchor build                          # target/deploy에 프로그램(.so)과 프로그램 키가 있어야 한다
+bash app/scripts/localnet.sh          # validator 시작(포트 8899) → 프로그램 배포. validator는 켜 둔다
+cd app && yarn install && yarn dev    # http://localhost:5173/ 랜딩, http://localhost:5173/app/ 앱
+```
+
+- 앱에서 "데모 지갑 연결" 다음 "데모 금고 만들기"를 누르면 시연과 같은 금고가 생긴다
+    - 모의 자산 mUSDC(SPL Token)와 BPLR(Token-2022, 온체인 메타데이터)를 발행하고, 금고 생성과 자산 등록을 지갑 서명 한 번으로 한다
+- 화면 위 "로컬 시연 도구" 띠에서 SOL과 모의 토큰을 받고, 데모 지갑을 여러 개 만들어 투자자를 바꿔 가며 예치와 상환을 한다
+- 트랜잭션마다 서명이 Solana Explorer(Custom RPC) 링크로 남고, 실패하면 프로그램 오류 이름과 한국어 설명이 나온다
+- 상태 보기와 끄기
+
+    ```sh
+    bash app/scripts/localnet.sh status
+    bash app/scripts/localnet.sh stop
+    ```
+
+- 8899 포트를 다른 validator가 쓰고 있으면 포트를 바꾼다. 앱에는 같은 RPC 주소를 준다
+
+    ```sh
+    STPL_RPC_PORT=18899 bash app/scripts/localnet.sh
+    cd app && VITE_STPL_RPC_URL=http://127.0.0.1:18899 yarn dev
+    ```
+
+- `localnet.sh`는 `scripts/demo-local.sh`와 같은 `solana program deploy` 명령(버퍼 키를 파일로 넘김)으로 배포한다. validator 원장과 배포용 임시 지갑은 `app/.localnet/<포트>/`에 두고 커밋하지 않는다
+
+### 지갑
+
+- 데모 지갑: 브라우저가 만든 임시 키다. 확장 프로그램 없이 시연할 수 있다
+    - 키는 이 브라우저의 localStorage에만 있다. 로컬 validator 시연 전용이고 실제 자산에 쓰면 안 된다
+    - 모의 토큰의 발행 키도 같은 곳에 있어서, 모의 토큰 받기는 이 브라우저에서 만든 금고의 자산에만 된다
+- Phantom, Solflare: 오른쪽 위 지갑 메뉴에서 고른다. 지갑의 네트워크를 앱과 같은 클러스터로 맞춘다
+    - 두 지갑의 연결 코드는 넣었지만 실제 확장 프로그램으로는 확인하지 않았다. 확인은 데모 지갑으로 했다
+
+### 환경변수
+
+`app/.env.local`에 쓰거나 `yarn dev` 앞에 붙인다.
+
+| 변수 | 기본값 | 뜻 |
+| --- | --- | --- |
+| `VITE_STPL_CLUSTER` | `localnet` | `localnet` 또는 `devnet`. devnet이면 에어드롭과 모의 토큰 도구를 숨기고 탐색기 링크를 devnet으로 건다 |
+| `VITE_STPL_RPC_URL` | localnet `http://127.0.0.1:8899`, devnet `https://api.devnet.solana.com` | RPC 주소 |
+| `VITE_STPL_PROGRAM_ID` | `app/src/idl/staple_vault.json`의 주소 | 프로그램 ID |
+| `VITE_STPL_VAULT_ADMIN` | 없음 | 처음 열 금고의 관리자 주소. 주소창의 `?admin=`이 먼저다 |
+
+- devnet 예: `VITE_STPL_CLUSTER=devnet VITE_STPL_VAULT_ADMIN=<관리자 주소> yarn dev`. 프로그램은 아직 devnet에 없다(위 "devnet 배포 절차")
+
+### 확인 명령
+
+`app/`에서 돌린다.
+
+```sh
+yarn typecheck
+yarn build                                          # dist/에 랜딩과 앱
+STPL_RPC_URL=http://127.0.0.1:8899 yarn e2e         # 앱과 같은 클라이언트 코드로 시연 시나리오를 validator에서 다시 돌린다
+yarn sync-idl                                       # 프로그램을 고치고 anchor build 한 뒤 IDL과 타입을 app/src/idl로 복사
+```
+
+- `yarn e2e`는 금고 생성, 예치 두 번, 비중 한도 거절(`WeightCapExceeded`), 가격 갱신, 상환, 권한 거절(`Unauthorized`)을 차례로 하고 숫자가 위 "시연 결과 요약"과 같은지 본다
+
+### app/ 구성
+
+```text
+app/
+  index.html          랜딩 (스크립트 없이 읽힌다)
+  app/index.html      금고 앱 진입점
+  src/lib/            PDA 주소, 단위 계산(bigint), 트랜잭션 빌더, 오류 22개의 한국어 설명
+  src/dapp/           앱 화면 (금고 상태, 예치, 상환, 관리자, 내 지갑, 작업 기록)
+  src/landing/        랜딩 스타일
+  src/idl/            anchor build가 만든 IDL과 타입의 복사본
+  public/screens/     랜딩에 쓴 앱 화면 캡처 (로컬 validator에서 찍음)
+  scripts/            localnet.sh, e2e-localnet.ts, sync-idl.mjs
+```
+
 ## devnet 배포 절차 (예선 후)
 
 1. devnet 전용 지갑에 SOL 약 2.5개를 받는다 (https://faucet.solana.com, 사람이 직접)
