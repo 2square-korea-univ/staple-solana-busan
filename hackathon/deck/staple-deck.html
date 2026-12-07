@@ -26,9 +26,9 @@
         <div class="spacer"></div>
         <span class="eyebrow ko">Solana Venture 트랙</span>
         <div class="gap-m"></div>
-        <h1 class="action-title">여러 자산을 STAPLE 하나로 묶는다.</h1>
+        <h1 class="action-title">여러 자산을 STAPLE 하나로 묶는 금고.</h1>
         <div class="gap-m"></div>
-        <p class="subhead">솔라나 멀티자산 금고 프로토콜. 상환 시 금고의 모든 자산을 지분 비율대로 지급한다.</p>
+        <p class="subhead">자산을 맡기면 지분 토큰 STAPLE 수령<br />상환하면 모든 자산을 지분 비율대로 지급</p>
         <div class="spacer"></div>
       </div>
     </section>
@@ -43,27 +43,25 @@
         <div class="spacer"></div>
         <span class="eyebrow ko">문제</span>
         <div class="gap-s"></div>
-        <h2 class="action-title">여러 자산을 들고 있으면 확인할 것이 많다.</h2>
+        <h2 class="action-title">자산이 여러 개면 늘어나는 확인 작업.</h2>
         <div class="gap-l"></div>
         <div class="cols">
           <div class="col">
             <h3>보유자</h3>
             <ul class="ticks">
-              <li>자산마다 잔액, 가격, 비중 따로 확인</li>
-              <li>묶음 상품은 운영자 신뢰가 전제</li>
-              <li>내 몫과 출금 가능 여부를 직접 확인하기 어려움</li>
+              <li>자산마다 잔액, 가격, 비중을 따로 확인</li>
+              <li>묶음 상품은 운영사를 믿어야 사용 가능</li>
             </ul>
           </div>
           <div class="col">
-            <h3>바스켓 상품을 내려는 쪽</h3>
-            <p class="who">운용사, 핀테크, RWA(실물자산 토큰) 발행사</p>
+            <h3>묶음 상품을 내려는 쪽</h3>
             <ul class="ticks">
               <li>회계, 발행, 상환 기능을 직접 구현해야 함</li>
             </ul>
           </div>
         </div>
         <div class="spacer"></div>
-        <p class="tail">솔라나에는 토큰 표준(Token-2022)과 낮은 수수료가 있다. 여러 자산을 토큰 하나로 처리하는 공통 금고 계층이 필요하다.</p>
+        <p class="tail">여러 자산을 토큰 하나로 묶는 공통 금고 필요</p>
       </div>
     </section>
 
@@ -77,24 +75,24 @@
         <div class="spacer"></div>
         <span class="eyebrow ko">해법</span>
         <div class="gap-s"></div>
-        <h2 class="action-title">여러 자산을 금고 하나에 맡기고 STAPLE로 보유한다.</h2>
+        <h2 class="action-title">자산은 금고에 맡기고 STAPLE로 보유.</h2>
         <div class="gap-l"></div>
         <div class="cols">
           <div class="col">
             <h3>예치</h3>
-            <ul class="ticks"><li>자산 하나를 넣고 그 가치만큼 STAPLE 수령</li></ul>
+            <ul class="ticks"><li>자산 한 가지를 넣고 그 가치만큼 STAPLE 수령</li></ul>
           </div>
           <div class="col">
             <h3>조회</h3>
-            <ul class="ticks"><li>NAV(금고 자산 가치의 합)와 STAPLE 1개 가격을 온체인에서 조회</li></ul>
+            <ul class="ticks"><li>금고 자산 가치의 합인 NAV를 블록체인에서 조회</li></ul>
           </div>
           <div class="col">
             <h3>상환</h3>
-            <ul class="ticks"><li>STAPLE을 소각하고 금고의 모든 자산을 지분 비율대로 수령</li></ul>
+            <ul class="ticks"><li>STAPLE 소각 후 모든 자산을 지분 비율대로 수령</li></ul>
           </div>
         </div>
         <div class="spacer"></div>
-        <p class="tail">금고는 누구나 생성. 금고당 자산 슬롯 최대 8개, SPL Token과 Token-2022 모두 지원.</p>
+        <p class="tail">누구나 만들 수 있는 금고</p>
       </div>
     </section>
 
@@ -108,16 +106,18 @@
         <div class="spacer"></div>
         <span class="eyebrow ko">작동 방식</span>
         <div class="gap-s"></div>
-        <h2 class="action-title">예치와 상환은 각각 트랜잭션 한 번이다.</h2>
+        <h2 class="action-title">예치와 상환은 각각 트랜잭션 한 번.</h2>
+        <div class="gap-s"></div>
+        <p class="subhead">외부 봇과 대기열 없이 서명 한 번으로 처리</p>
         <div class="gap-m"></div>
         <div class="flow-wrap">
           <div class="flow-row">
             <div class="lane">예치</div>
             <div class="flow">
               <div class="node"><div class="t">mUSDC</div><div class="d">SPL Token</div><div class="r">1,000 mUSDC</div></div>
-              <div class="node"><div class="t">BPLR</div><div class="d">Token-2022, RWA 슬롯</div><div class="r">60 BPLR</div></div>
+              <div class="node"><div class="t">BPLR</div><div class="d">Token-2022, 실물자산 슬롯</div><div class="r">60 BPLR</div></div>
               <div class="node"><div class="t">금고</div><div class="d">장부 수량 × 가격 = NAV</div><div class="r">NAV 1,600 USD</div></div>
-              <div class="node"><div class="t">STAPLE 발행</div><div class="d">넣은 가치만큼</div><div class="r">999.999 + 600</div></div>
+              <div class="node"><div class="t">STAPLE 발행</div><div class="d">넣은 가치만큼</div><div class="r">999.999와 600</div></div>
             </div>
           </div>
           <div class="flow-row">
@@ -125,12 +125,12 @@
             <div class="flow">
               <div class="node"><div class="t">STAPLE 소각</div><div class="d">보유자 서명</div><div class="r">500 STAPLE</div></div>
               <div class="node"><div class="t">금고</div><div class="d">지분 비율만 사용, 가격 미사용</div><div class="r">500 ÷ 1,600</div></div>
-              <div class="node wide"><div class="t">자산 지급</div><div class="d">모든 자산을 지분 비율대로</div><div class="r">312.5 mUSDC + 18.75 BPLR</div></div>
+              <div class="node wide"><div class="t">자산 지급</div><div class="d">모든 자산을 지분 비율대로</div><div class="r">312.5 mUSDC와 18.75 BPLR</div></div>
             </div>
           </div>
         </div>
         <div class="spacer"></div>
-        <p class="tail">키퍼(처리를 대신 실행하는 외부 봇)와 대기열 없음. 첫 예치의 0.001 STAPLE은 잠금 지분이라 999.999 STAPLE 발행.</p>
+        <p class="tail">첫 예치 때 0.001 STAPLE은 발행하지 않음</p>
       </div>
     </section>
 
@@ -144,24 +144,26 @@
         <div class="spacer"></div>
         <span class="eyebrow ko">시연</span>
         <div class="gap-s"></div>
-        <h2 class="action-title s">로컬 시험 네트워크에서 예치부터 상환까지 실행했다.</h2>
-        <div class="gap-m"></div>
+        <h2 class="action-title s">로컬 시험 네트워크에서 예치부터 상환까지 시연.</h2>
+        <div class="gap-s"></div>
+        <p class="subhead">mUSDC는 달러 모의 토큰<br />BPLR은 부산항 물류 매출채권 모의 토큰</p>
+        <div class="gap-s"></div>
         <div class="split">
           <figure class="shot">
             <img src="img/activity-log.png" width="842" height="470" alt="앱의 작업 기록 표. 1,000 mUSDC 예치, 60 BPLR 예치는 확정, 10 BPLR 예치는 WeightCapExceeded, BPLR 가격 10.25 USD로 갱신과 500 STAPLE 상환은 확정. 각 줄에 트랜잭션 서명" />
-            <p>앱의 작업 기록. 트랜잭션마다 서명이 남는다.</p>
+            <p>앱 작업 기록, 트랜잭션마다 서명 표시</p>
           </figure>
           <ol class="runlog">
-            <li><span class="w">A가 1,000 mUSDC 예치</span><span class="r">999.999 STAPLE, NAV 1,000 USD</span></li>
-            <li><span class="w">B가 60 BPLR 예치</span><span class="r">600 STAPLE, NAV 1,600 USD</span></li>
-            <li><span class="w">B가 BPLR 10개 추가 예치 (비중 41.2%)</span><span class="r no">거절, 비중 한도 40%</span></li>
-            <li><span class="w">운영사가 BPLR 가격을 10.25 USD로 갱신</span><span class="r">NAV 1,615 USD, 1 STAPLE 1.009375 USD</span></li>
-            <li><span class="w">A가 500 STAPLE 상환</span><span class="r">312.5 mUSDC + 18.75 BPLR</span></li>
-            <li><span class="w">권한 없는 가격 변경 시도</span><span class="r no">거절, Unauthorized</span></li>
+            <li><span class="w">투자자 A가 1,000 mUSDC 예치</span><span class="r">999.999 STAPLE, NAV 1,000 USD</span></li>
+            <li><span class="w">투자자 B가 60 BPLR 예치</span><span class="r">600 STAPLE, NAV 1,600 USD</span></li>
+            <li><span class="w">B가 BPLR 10개 추가 예치, 비중 41.2%</span><span class="r no">거절, 비중 한도 40%</span></li>
+            <li><span class="w">운영사가 BPLR 가격을 10.25 USD로 갱신</span><span class="r">NAV 1,615 USD, STAPLE 1개 1.009375 USD</span></li>
+            <li><span class="w">A가 500 STAPLE 상환</span><span class="r">312.5 mUSDC와 18.75 BPLR</span></li>
+            <li><span class="w">투자자 A가 가격 변경 시도</span><span class="r no">거절, Unauthorized</span></li>
           </ol>
         </div>
         <div class="spacer"></div>
-        <p class="tail">모의 토큰 mUSDC(달러), BPLR(부산항 물류 매출채권, RWA). 수치 출처는 <code>hackathon/demo-log.md</code>.</p>
+        <p class="tail">시연 수치 출처 <code>hackathon/demo-log.md</code></p>
       </div>
     </section>
 
@@ -175,27 +177,27 @@
         <div class="spacer"></div>
         <span class="eyebrow ko">규칙</span>
         <div class="gap-s"></div>
-        <h2 class="action-title s">운영사도 바꿀 수 없는 규칙이 프로그램에 들어 있다.</h2>
+        <h2 class="action-title s">운영사도 바꿀 수 없는 프로그램 규칙.</h2>
         <div class="gap-m"></div>
         <div class="cols">
           <div class="col">
             <h3>비중 한도</h3>
-            <p>BPLR은 금고 가치의 40%까지. 초과 예치는 거절.</p>
+            <p>BPLR 비중 40%를 넘는 예치는 거절</p>
             <img class="rule-shot" src="../../app/public/screens/stack-cap.webp" width="485" height="798" alt="예치 패널. 예치 뒤 BPLR 비중 41.2%, 한도 40%. 결과: 비중 한도 초과, WeightCapExceeded" />
           </div>
           <div class="col wide">
             <h3>NAV 공개 계산</h3>
-            <p>장부 수량 × 저장된 가격의 합. 보관 계정에 직접 보낸 토큰은 NAV에 반영되지 않음.</p>
+            <p>보관 계정에 직접 보낸 토큰은 NAV에서 제외</p>
             <img class="rule-shot" src="../../app/public/screens/stack-nav.webp" width="860" height="635" alt="금고 화면. NAV 1,615 USD, STAPLE 1개 1.009375 USD, 자산별 수량, 가격, 비중과 한도" />
           </div>
           <div class="col">
-            <h3>바스켓 상환</h3>
-            <p>가격 없이 지분 비율대로 지급. 관리자도 상환을 막거나 수량을 바꿀 수 없음.</p>
+            <h3>지분 비율대로 상환</h3>
+            <p>상환 차단과 수량 변경은 운영사도 불가</p>
             <img class="rule-shot" src="../../app/public/screens/stack-redeem.webp" width="485" height="728" alt="상환 패널. 500 STAPLE 상환 완료, 받은 자산 312.50 mUSDC와 18.75 BPLR" />
           </div>
         </div>
         <div class="spacer"></div>
-        <p class="tail">관리자 권한은 자산 등록, 가격 입력, 한도 변경으로 한정. 예치된 자산 인출은 불가.</p>
+        <p class="tail">운영사는 자산 등록, 가격 입력, 한도 변경만 가능</p>
       </div>
     </section>
 
@@ -210,15 +212,15 @@
         <div class="spacer"></div>
         <span class="eyebrow ko">수익 모델</span>
         <div class="gap-s"></div>
-        <h2 class="action-title">수수료는 상환과 성과에만 매긴다.</h2>
+        <h2 class="action-title">상환과 성과에만 매기는 수수료.</h2>
         <div class="gap-l"></div>
         <div class="stat-row">
-          <div class="stat"><span class="k">예치</span><span class="v">0<small>%</small></span><span class="c">예치 시 수수료 없음</span></div>
-          <div class="stat"><span class="k">상환</span><span class="v">0.1<small>%</small></span><span class="c">10 bps</span></div>
-          <div class="stat"><span class="k">성과</span><span class="v">10<small>%</small></span><span class="c">최고점(HWM) 기준. 손실 회복 전에는 미부과</span></div>
+          <div class="stat"><span class="k">예치</span><span class="v">0<small>%</small></span><span class="c">예치할 때는 무료</span></div>
+          <div class="stat"><span class="k">상환</span><span class="v">0.1<small>%</small></span><span class="c">상환할 때마다 부과</span></div>
+          <div class="stat"><span class="k">성과</span><span class="v">10<small>%</small></span><span class="c">손실을 회복하기 전에는 부과하지 않음</span></div>
         </div>
         <div class="spacer"></div>
-        <p class="tail">예정 정책. 현재 MVP 코드에는 수수료 기능이 없다.</p>
+        <p class="tail">지금 코드에는 없는 예정 정책</p>
       </div>
     </section>
 
@@ -232,24 +234,21 @@
         <div class="spacer"></div>
         <span class="eyebrow ko">고객</span>
         <div class="gap-s"></div>
-        <h2 class="action-title">고객은 금고 운영사와 최종 사용자다.</h2>
+        <h2 class="action-title">고객은 금고 운영사와 최종 사용자.</h2>
         <div class="gap-l"></div>
         <div class="cols">
           <div class="col">
             <div class="idx">고객 1</div>
             <h3>금고 운영사</h3>
-            <p class="who">운용사, 핀테크, RWA 발행사</p>
-            <ul class="ticks"><li>자기 바스켓을 금고로 만들고 지분 토큰 발행</li></ul>
+            <ul class="ticks"><li>대상은 운용사, 핀테크, 실물자산 토큰 발행사</li><li>자기 묶음 상품을 금고로 만들고 지분 토큰 발행</li></ul>
           </div>
           <div class="col">
             <div class="idx">고객 2</div>
             <h3>최종 사용자</h3>
-            <p class="who">스테이블코인과 토큰화 자산 보유자</p>
-            <ul class="ticks"><li>직접 운영하는 대표 금고(스테이블코인 + 선별한 RWA)에 예치</li></ul>
+            <ul class="ticks"><li>대상은 스테이블코인과 실물자산 토큰 보유자</li><li>팀이 직접 운영하는 대표 금고에 예치</li></ul>
           </div>
         </div>
         <div class="spacer"></div>
-        <p class="tail">확장 방향: 결제 앱과 소비자 앱에 남는 잔액을 금고에 넣어 두는 기능 연결.</p>
       </div>
     </section>
 
@@ -264,16 +263,16 @@
         <div class="spacer"></div>
         <span class="eyebrow ko">시장</span>
         <div class="gap-s"></div>
-        <h2 class="action-title s">솔라나에서 멀티자산 토큰 분류는 아직 작다.</h2>
+        <h2 class="action-title s">솔라나에서 아직 작은 멀티자산 토큰 분야.</h2>
         <div class="gap-m"></div>
         <div class="data-split">
           <div class="stats">
-            <div class="stat"><span class="k">솔라나 달러 스테이블코인 공급량, 체인 4위</span><span class="v">122.5<small>억 USD</small></span><span class="c">시계열: 2025-12 155.0억 → 2026-12 123.6억</span></div>
-            <div class="stat"><span class="k">솔라나 DeFi TVL(예치 총액), 체인 2위</span><span class="v">42.1<small>억 USD</small></span><span class="c">시계열: 2025-12 84.8억 → 2026-12 41.8억</span></div>
+            <div class="stat"><span class="k">솔라나 달러 스테이블코인 공급량, 블록체인 중 4위</span><span class="v">122.5<small>억 USD</small></span><span class="c">일별 기록으로는 1년 새 155.0억에서 123.6억</span></div>
+            <div class="stat"><span class="k">솔라나 탈중앙 금융 예치 총액, 블록체인 중 2위</span><span class="v">42.1<small>억 USD</small></span><span class="c">일별 기록으로는 1년 새 84.8억에서 41.8억</span></div>
           </div>
           <div class="bars-wrap">
-            <h3>금고, 수익 상품에 가까운 분류의 솔라나 TVL</h3>
-            <p class="unit">백만 USD. 분류끼리 자금이 겹칠 수 있어 더하지 않음.</p>
+            <h3>솔라나 예치 총액, 금고와 수익 상품에 가까운 분야</h3>
+            <p class="unit">백만 USD</p>
             <ol class="bars">
               <li><span class="lb">Lending</span><span class="tr"><span class="bar" style="width:100%"></span></span><span class="val">2,079.3</span></li>
               <li><span class="lb">Risk Curators</span><span class="tr"><span class="bar" style="width:21.45%"></span></span><span class="val">446.0</span></li>
@@ -285,11 +284,11 @@
               <li><span class="lb">Liquidity Manager</span><span class="tr"><span class="bar" style="width:2.65%"></span></span><span class="val">55.1</span></li>
               <li class="mark-row"><span class="lb">Indexes</span><span class="tr"><span class="bar" style="width:0.11%"></span></span><span class="val">2.3</span></li>
             </ol>
-            <p class="bars-note">Indexes(여러 자산을 토큰 하나로 묶는 분류)는 3곳 합계 약 230만 USD. 큰 사업자가 없고, 수요도 아직 확인되지 않음.</p>
+            <p class="bars-note">Indexes 분야는 3곳 합계 약 230만 USD</p>
           </div>
         </div>
         <div class="spacer"></div>
-        <p class="tail">출처: DefiLlama 공개 API, 2026-12-07 조회. 솔라나 전체 규모이며 STAPLE 몫의 추정치가 아님.</p>
+        <p class="tail">2026-12-07 DefiLlama 공개 API 조회</p>
       </div>
     </section>
 
@@ -303,24 +302,24 @@
         <div class="spacer"></div>
         <span class="eyebrow ko">비교</span>
         <div class="gap-s"></div>
-        <h2 class="action-title s">STAPLE 상환은 가격과 관리자에 의존하지 않는다.</h2>
+        <h2 class="action-title s">가격과 운영사의 영향을 받지 않는 STAPLE 상환.</h2>
         <div class="gap-s"></div>
-        <p class="subhead">STAPLE MVP에 아직 없는 것: 수익원, 오라클(외부 가격 공급), 리밸런싱, 수수료, 외부 감사</p>
+        <p class="subhead">STAPLE에 아직 없는 것은 수익원과 외부 가격 공급<br />비중 재조정, 수수료, 외부 감사도 아직 없음</p>
         <div class="gap-m"></div>
         <table class="cmp">
           <thead>
-            <tr><th>서비스</th><th class="n">솔라나 TVL (백만 USD)</th><th>담는 자산</th><th>출금 방식</th><th>자금과 가격을 다루는 쪽</th></tr>
+            <tr><th>서비스</th><th class="n">솔라나 예치 총액 (백만 USD)</th><th>담는 자산</th><th>출금 방식</th><th>자금과 가격을 다루는 쪽</th></tr>
           </thead>
           <tbody>
             <tr><th>Kamino 금고</th><td class="n">1,014.4</td><td>토큰 1종</td><td>유동성이 부족하면 늦어질 수 있음</td><td>큐레이터가 대출 시장에 배분</td></tr>
             <tr><th>Jupiter JLP</th><td class="n">527.2</td><td>정해진 풀 자산</td><td>받을 자산 1종 선택</td><td>보유자가 거래자 손익 부담</td></tr>
-            <tr><th>Symmetry</th><td class="n">0.1</td><td>최대 100종</td><td>키퍼가 여러 단계 경매로 처리</td><td>오라클과 키퍼</td></tr>
-            <tr><th>Drift 금고</th><td class="n">0.5</td><td>위임 매니저가 운용하는 예치금</td><td>요청, 대기, 인출 순서</td><td>매니저 신뢰 필요 (공식 문서)</td></tr>
-            <tr class="us"><th>STAPLE MVP</th><td class="n">로컬 시연</td><td>최대 8종, RWA 포함</td><td>트랜잭션 1회, 지분 비율대로 지급</td><td>관리자는 가격과 한도만 입력</td></tr>
+            <tr><th>Symmetry</th><td class="n">0.1</td><td>최대 100종</td><td>외부 봇이 여러 단계 경매로 처리</td><td>외부 가격 공급과 외부 봇</td></tr>
+            <tr><th>Drift 금고</th><td class="n">0.5</td><td>위임 매니저가 운용하는 예치금</td><td>요청, 대기, 인출 순서</td><td>공식 문서상 매니저를 믿어야 함</td></tr>
+            <tr class="us"><th>STAPLE 시제품</th><td class="n">로컬 시연</td><td>최대 8종, 실물자산 토큰 포함</td><td>트랜잭션 1회, 지분 비율대로 지급</td><td>운영사는 가격과 한도만 입력</td></tr>
           </tbody>
         </table>
         <div class="spacer"></div>
-        <p class="tail">출처: DefiLlama 프로토콜 목록의 솔라나 TVL, 각 서비스 공식 문서. 2026-12-07 조회.</p>
+        <p class="tail">2026-12-07 DefiLlama와 공식 문서 조회</p>
       </div>
     </section>
 
@@ -335,15 +334,15 @@
         <div class="spacer"></div>
         <span class="eyebrow ko">검증</span>
         <div class="gap-s"></div>
-        <h2 class="action-title">일부러 넣은 결함 14개를 테스트로 모두 찾았다.</h2>
+        <h2 class="action-title">일부러 넣은 결함 14개를 테스트로 모두 검출.</h2>
         <div class="gap-l"></div>
         <div class="stat-row">
-          <div class="stat"><span class="k">테스트 통과</span><span class="v">53</span><span class="c">통합 42개, 단위 11개. 예치, 상환, NAV, 권한, 반올림 경계 확인</span></div>
-          <div class="stat"><span class="k">결함 주입 검출</span><span class="v">14<small>/14</small></span><span class="c">결함을 하나씩 넣은 14회 모두 테스트 실패. 통합 테스트 1개로만 잡힌 4곳은 보강 대상</span></div>
-          <div class="stat"><span class="k">시연 단계</span><span class="v">11</span><span class="c">스크립트로 결과 기록. 앱 클라이언트 코드로 다시 실행해 같은 수치 확인</span></div>
+          <div class="stat"><span class="k">테스트 통과</span><span class="v">53</span><span class="c">통합 테스트 42개와 단위 테스트 11개</span></div>
+          <div class="stat"><span class="k">결함 주입 검출</span><span class="v">14<small>/14</small></span><span class="c">결함을 하나씩 넣은 14회 모두 테스트 실패</span></div>
+          <div class="stat"><span class="k">시연 단계</span><span class="v">11</span><span class="c">앱 코드로 다시 실행해도 같은 수치</span></div>
         </div>
         <div class="spacer"></div>
-        <p class="tail">반올림은 항상 금고에 유리한 방향. 로컬 배포 실측: 프로그램 275,184바이트, 배포 1.91900616 SOL, 예치와 상환 수수료 각 10,000 lamports.</p>
+        <p class="tail">반올림은 언제나 금고에 유리한 방향</p>
       </div>
     </section>
 
@@ -357,21 +356,21 @@
         <div class="spacer"></div>
         <span class="eyebrow ko quiet">로드맵</span>
         <div class="gap-s"></div>
-        <h2 class="action-title s">메인넷은 외부 감사 후 2027년 상반기가 목표다.</h2>
+        <h2 class="action-title s">메인넷 배포는 외부 감사 후 2027년 상반기 목표.</h2>
         <div class="gap-l"></div>
         <div class="timeline">
-          <div class="tstep"><span class="dot"></span><span class="tm">지금</span><span class="lb">로컬 시험 네트워크</span><span class="sb">프로그램, 테스트, 웹 앱</span></div>
-          <div class="tstep"><span class="dot"></span><span class="tm">예선 직후</span><span class="lb">devnet 배포</span><span class="sb">공개 시연, Pyth 가격 연동</span></div>
-          <div class="tstep"><span class="dot"></span><span class="tm">다음 단계</span><span class="lb">기능 추가</span><span class="sb">수수료, 다중서명과 타임락, 자산별 분리 상환, transfer hook 토큰, 리밸런싱</span></div>
-          <div class="tstep"><span class="dot"></span><span class="tm">2027년 상반기</span><span class="lb">메인넷</span><span class="sb">외부 감사 후 (목표)</span></div>
+          <div class="tstep"><span class="dot"></span><span class="tm">지금</span><span class="lb">로컬 시험 네트워크</span><span class="sb">프로그램과 테스트, 웹 앱까지 구현</span></div>
+          <div class="tstep"><span class="dot"></span><span class="tm">예선 직후</span><span class="lb">공개 시험 네트워크</span><span class="sb">공개 시연과 외부 가격 서비스 Pyth 연동</span></div>
+          <div class="tstep"><span class="dot"></span><span class="tm">다음 단계</span><span class="lb">기능 추가</span><span class="sb">수수료, 다중 서명, 자산별 분리 상환, 비중 재조정 추가</span></div>
+          <div class="tstep"><span class="dot"></span><span class="tm">2027년 상반기</span><span class="lb">메인넷</span><span class="sb">실제 자산이 오가는 운영 네트워크</span></div>
         </div>
         <div class="limits">
           <h3>현재 한계</h3>
           <ul class="ticks">
-            <li>가격은 관리자가 입력. 시장 가격과 벌어지면 예치자에게 유불리 발생</li>
-            <li>수수료가 없어 예치 직후 상환 차익을 막는 장치는 한도뿐</li>
-            <li>자산 발행자가 토큰을 동결하면 바스켓 상환 전체가 막힘</li>
-            <li>외부 감사 미실시</li>
+            <li>운영사가 넣은 가격이 시장과 벌어질 수 있음</li>
+            <li>넣자마자 빼서 남기는 차익을 막는 장치는 한도뿐</li>
+            <li>발행자가 토큰을 동결하면 상환 전체 중단</li>
+            <li>외부 감사는 아직 받지 않음</li>
           </ul>
         </div>
         <div class="spacer"></div>
@@ -388,7 +387,7 @@
         <div class="spacer"></div>
         <span class="eyebrow ko">팀</span>
         <div class="gap-s"></div>
-        <h2 class="action-title">팀 STAPLE의 구성원은 1인이다.</h2>
+        <h2 class="action-title">1인 팀으로 참가한 STAPLE.</h2>
         <div class="gap-l"></div>
         <div class="cols">
           <div class="col person">
@@ -401,8 +400,7 @@
             <ul class="ticks s">
               <li>금고 회계는 금고가 장부에 기록한 수량 기준</li>
               <li>연산마다 반올림 방향을 표로 정하고 테스트로 고정</li>
-              <li>Anchor 프로그램, 통합 테스트 42개, 단위 테스트 11개, 시연 기록</li>
-              <li>예치, 상환, 관리자 화면과 트랜잭션 서명 기록이 있는 웹 앱</li>
+              <li>프로그램과 웹 앱, 시연 기록까지 공개</li>
             </ul>
           </div>
         </div>
@@ -421,11 +419,11 @@
         <div class="spacer"></div>
         <span class="eyebrow ko quiet">연락처</span>
         <div class="gap-m"></div>
-        <h2 class="action-title">여러 자산을 STAPLE 하나로 묶는다.</h2>
+        <h2 class="action-title">여러 자산을 STAPLE 하나로 묶는 금고.</h2>
         <div class="gap-l"></div>
         <p class="contact">leessung1094@gmail.com</p>
         <div class="spacer"></div>
-        <p class="tail">모의 토큰으로만 시연. 외부 감사 전이라 실제 자산 예치 금지.</p>
+        <p class="tail">외부 감사 전이라 모의 토큰으로만 시연</p>
       </div>
     </section>
   </body>

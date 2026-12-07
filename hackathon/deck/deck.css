@@ -82,11 +82,12 @@ code { font-family: var(--mono); font-size: .9em; }
 
 /* 5. 시연 */
 .split { display: flex; gap: 64px; align-items: flex-start; }
-.split .shot { flex: none; width: 900px; }
+/* WeasyPrint는 flex:1 칸의 높이를 좁은 폭으로 잡아 실제보다 크게 계산한다. 그래서 두 칸 모두 폭을 고정한다 (1640 = 820 + 64 + 756) */
+.split .shot { flex: none; width: 820px; }
 .split .shot img { width: 100%; border-radius: 16px; border: 1px solid var(--line); }
 .split .shot p { margin-top: 14px; font-size: 23px; color: var(--mute); }
-.runlog { flex: 1; min-width: 0; list-style: none; border-top: 1px solid var(--line); }
-.runlog li { padding: 13px 0 14px; border-bottom: 1px solid var(--line); }
+.runlog { flex: none; width: 756px; list-style: none; border-top: 1px solid var(--line); }
+.runlog li { padding: 9px 0 10px; border-bottom: 1px solid var(--line); }
 .runlog .w { display: block; font-size: 23px; color: var(--body); }
 .runlog .r { display: block; margin-top: 4px; font-family: var(--mono); font-size: 23px; color: var(--ink); }
 .runlog .r.no { color: var(--neg); }
@@ -111,7 +112,8 @@ code { font-family: var(--mono); font-size: .9em; }
 .data-split .stats { flex: none; width: 640px; display: flex; flex-direction: column; gap: 40px; }
 .data-split .stat .v { font-size: 120px; }
 .data-split .stat .v small { font-size: 40px; }
-.bars-wrap { flex: 1; min-width: 0; }
+/* 위 .split과 같은 이유로 폭 고정 (1640 = 640 + 72 + 928) */
+.bars-wrap { flex: none; width: 928px; }
 .bars-wrap h3 { font-size: 23px; font-weight: 600; color: var(--ink); }
 .bars-wrap .unit { margin-top: 4px; font-size: 23px; color: var(--mute); }
 .bars { list-style: none; margin-top: 22px; }
