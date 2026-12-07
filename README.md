@@ -1,0 +1,202 @@
+# STAPLE 금고 — Solana MVP
+
+부산 블록체인 해커톤 2026 예선 제출용. 여러 자산을 금고 하나에 맡기고 STAPLE 지분 토큰 하나로 돌려받는 Anchor 프로그램이다. 스테이블코인과 부산 실물자산(RWA) 토큰을 같은 자산 슬롯에 담는다.
+
+## 현재 상태 (2026-12-07)
+
+- 프로그램: `programs/staple_vault` (Anchor 1.2.2, Rust)
+- 로컬 validator(`solana-test-validator` 4.4.2)에서 배포, 테스트, 시연까지 확인
+- 프로그램 ID (로컬): `B9Gvy3YbEPSicL6cxuWYXsJEjrqWde3VLLHQ8Byr7kc7`
+- 프로그램 ID (devnet): 예선 후 배포 예정
+    - 이유: devnet 공식 RPC 에어드롭이 닫혀 있고(`The RPC faucet is closed on this cluster`), 웹 faucet은 사람이 직접 받아야 한다
+    - 배포 명령은 로컬 시연이 쓰는 `solana program deploy`와 같고 `--url`만 바뀐다
+- 테스트: 통합 42개, 단위 11개 모두 통과
+- 시연 기록: [hackathon/demo-log.md](hackathon/demo-log.md) (스크립트가 쓴 실제 실행 결과)
+- 제출 문서: [hackathon/](hackathon/README.md)
+    - [pitch-track2-solana-venture.md](hackathon/pitch-track2-solana-venture.md): 트랙 2 (Solana Venture) 소개서
+    - [demo-video-script.md](hackathon/demo-video-script.md): 3분 데모 영상 대본
+
+## 무엇을 하는가
+
+- 금고 생성: 서명자가 관리자가 되고 STAPLE 지분 mint가 함께 만들어진다
+- 자산 등록(관리자): 자산마다 가격, 예치 한도, 비중 한도, RWA 표시, Pyth 피드 ID 자리
+- 예치: 자산을 넣으면 가치만큼 STAPLE을 받는다
+- 상환: STAPLE을 태우면 금고의 모든 자산을 지분 비율대로 받는다(바스켓 비례)
+- NAV 조회: 장부 수량 × 저장된 가격의 합, 지분 1개 가격, 가격이 오래됐는지
+
+| 명령 | 누가 | 하는 일 |
+| --- | --- | --- |
+| `initialize_vault` | 누구나(관리자가 됨) | 금고와 STAPLE mint 생성 |
+| `register_asset` | 관리자 | 자산 슬롯 추가, 보관 계정 생성 |
+| `set_price` | 관리자 | 자산 가격 쓰기 (Pyth 연동 전까지의 가격 입력 경로) |
+| `set_asset_config` | 관리자 | 예치 한도, 비중 한도, 예치 허용 여부 변경 |
+| `deposit` | 사용자 | 자산 예치 → STAPLE 발행 |
+| `redeem` | 사용자 | STAPLE 소각 → 모든 자산을 비례 지급 |
+| `nav` | 누구나 | NAV 조회(상태를 바꾸지 않음) |
+
+## 단위와 반올림
+
+- 가격: 토큰 1개의 USD 값 × 10^8 (예: 1.00 USD = 100,000,000)
+- 가치와 NAV: USD × 10^6
+- STAPLE 지분: 소수점 6자리, 첫 예치에서 1 STAPLE = 1 USD
+- 반올림은 항상 금고에 유리한 쪽
+
+| 계산 | 방향 |
+| --- | --- |
+| 예치 자산의 USD 가치 | 내림 |
+| 지분 계산의 분모 NAV | 올림 |
+| 발행 지분 | 내림 |
+| 상환 자산 수량 | 내림 |
+| 조회용 NAV | 내림 |
+| 비중 한도 검사 | 자산 가치 올림, NAV 내림 |
+
+- 첫 예치 때 0.001 STAPLE(`DEAD_SHARES`)은 발행하지 않고 지분 총량에만 더한다
+    - 지분 총량이 아주 작을 때 지분 가격을 부풀려 다음 예치자의 끝수 손실을 키우는 공격의 비용을 올린다
+- NAV와 상환은 금고가 장부로 인정한 수량만 쓴다
+    - 보관 계정으로 직접 보낸 토큰은 NAV를 바꾸지 못한다
+- 근거 코드: `programs/staple_vault/src/math.rs`, `constants.rs`
+
+## 신뢰 가정과 알려진 한계
+
+- 가격은 관리자가 쓴 값을 그대로 쓴다
+    - 관리자가 틀린 가격을 쓰면 예치자가 지분을 싸게 또는 비싸게 받는다
+    - 피해 크기를 묶는 장치: 자산별 예치 한도, 비중 한도, 가격 유효 시간
+    - 저장된 가격이 시장 가격과 벌어진 동안 예치 후 바로 상환하면 그 차이만큼 다른 자산으로 바꿔 갈 수 있다. 수수료가 없어서 막는 장치는 위 한도뿐이다
+- 상환은 가격을 쓰지 않는다
+    - 관리자는 상환을 막거나 상환 수량을 바꿀 수 없다
+    - 가격이 오래됐거나 예치가 꺼져 있어도 상환은 된다(테스트로 확인)
+- 자산 발행자를 믿는다
+    - 발행자가 보관 계정을 동결하거나, 전송에 추가 계정이 필요한 Token-2022 확장(transfer hook)을 켜면 그 자산의 전송이 실패하고 바스켓 상환 전체가 실패한다
+- Pyth 연동은 자리만 있다
+    - 슬롯에 `pyth_feed_id`를 저장하지만 읽지 않는다
+- 수수료, 관리자 교체, 다중서명, 타임락, 자산 슬롯 삭제는 없다
+- 슬롯 8개를 모두 채운 금고의 상환
+    - 지분 주인이 수수료도 내면(서명 1개) 기존 형식 트랜잭션 한 개에 들어간다
+    - 수수료 납부자가 따로 서명하면 1243바이트로 한도(1232)를 넘는다. 주소 조회 테이블이 필요하다
+- 자릿수가 작은 자산은 내림 손실이 크다
+    - 예: 자릿수 0인 자산 5개가 든 금고에서 지분 절반 미만을 상환하면 2개만 나온다(테스트로 확인)
+- 외부 감사는 받지 않았다. 실제 자산을 넣으면 안 된다
+
+## 폴더 구성
+
+```text
+.
+  programs/staple_vault/src/
+    lib.rs          명령 7개와 계정 검증
+    state.rs        Vault, AssetSlot
+    math.rs         정수 연산과 반올림, 단위 테스트 11개
+    constants.rs    단위, PDA seed, 한도
+    error.rs        오류 22개
+    events.rs       이벤트 6개
+  client/staple.ts  PDA 주소, 프로그램과 같은 계산(bigint), 상환 계정 목록
+  tests/            통합 테스트 42개 (로컬 validator)
+  scripts/
+    demo-local.sh   validator 시작 → 배포 → 시연 → 종료
+    demo.ts         시연 본문, hackathon/demo-log.md를 쓴다
+    env.sh          도구 경로 설정
+  hackathon/        제출 문서와 시연 기록
+```
+
+## 설치
+
+확인한 환경: macOS(arm64), Node 24.16.0, yarn 1.22.22, Rust 1.89.0(rustup), Solana CLI 4.4.2, Anchor CLI 1.2.2.
+
+- Rust
+
+    ```sh
+    curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+    ```
+
+- Solana CLI (공식 설치 스크립트)
+
+    ```sh
+    sh -c "$(curl -sSfL https://release.anza.xyz/stable/install)"
+    ```
+
+- Anchor CLI 1.2.2
+    - 이 저장소는 GitHub 릴리스의 바이너리(`anchor-1.2.2-aarch64-apple-darwin`)를 받아 `anchor`라는 이름으로 PATH에 두고 확인했다
+    - 릴리스: https://github.com/solana-foundation/anchor/releases/tag/v1.2.2
+- 이 저장소를 만든 맥에서는 셸 프로필을 건드리지 않으려고 도구를 따로 깔았다. 그 맥에서는 아래 한 줄로 경로가 잡힌다
+
+    ```sh
+    source scripts/env.sh
+    ```
+
+## 빌드, 테스트, 시연
+
+모두 이 README가 있는 폴더에서 돌린다.
+
+```sh
+yarn install
+anchor build
+```
+
+- 새로 클론한 저장소라면 프로그램 키가 없어서 `anchor build`가 새 키를 만든다. 그 키에 맞게 프로그램 ID를 고친 뒤 다시 빌드한다
+
+    ```sh
+    anchor keys sync
+    anchor build
+    ```
+
+- 단위 테스트 (정수 연산과 반올림)
+
+    ```sh
+    cargo test -p staple_vault --lib
+    ```
+
+- 통합 테스트 (로컬 validator를 띄워서 돌린다)
+
+    ```sh
+    anchor test --validator legacy
+    ```
+
+    - Anchor 1.2.2의 기본 validator는 surfpool이다. `--validator legacy`가 `solana-test-validator`를 쓴다
+    - 지갑이 `~/.config/solana/id.json`에 없으면 `--provider.wallet <키 파일>`을 붙인다
+
+- 시연 (validator 시작 → 프로그램 배포 → 예치 → NAV → 상환 → 종료)
+
+    ```sh
+    bash scripts/demo-local.sh
+    ```
+
+    - 단계마다 Enter를 기다리게 하려면(영상 녹화용) `STPL_DEMO_PAUSE=1`을 앞에 붙인다
+    - 끝난 뒤 validator를 켜 두려면 `STPL_KEEP_VALIDATOR=1`을 붙인다. Solana Explorer의 Custom RPC로 트랜잭션을 볼 수 있다
+    - 결과는 `hackathon/demo-log.md`에 덮어쓴다
+
+## 시연 결과 요약
+
+[hackathon/demo-log.md](hackathon/demo-log.md)의 2026-12-07 실행에서 옮겼다. 자산은 모두 모의 토큰이다.
+
+| 단계 | 결과 |
+| --- | --- |
+| 투자자 A가 1,000 mUSDC 예치 | 999.999000 STAPLE 수령, NAV 1,000.000000 USD |
+| 투자자 B가 60 BPLR 예치 (개당 10 USD) | 600.000000 STAPLE 수령, NAV 1,600.000000 USD |
+| 투자자 B가 BPLR 10개 추가 예치 시도 | 거절 `WeightCapExceeded` (비중 한도 40%) |
+| 운영사가 BPLR 가격을 10.25 USD로 갱신 | NAV 1,615.000000 USD, STAPLE 1개 = 1.009375 USD |
+| 투자자 A가 500 STAPLE 상환 | 312.500000 mUSDC + 18.750000000 BPLR 수령, NAV 1,110.312500 USD |
+| 투자자 A가 가격 변경 시도 | 거절 `Unauthorized` |
+
+- BPLR(Busan Port Logistics Receivable)은 Token-2022로 발행했고 이름과 기호를 온체인 메타데이터에 넣었다
+- 로컬 배포 실측: 프로그램 크기 275,184바이트, 배포에 든 SOL 1.91900616 (대부분 프로그램 계정 임대료)
+- 트랜잭션별 수수료와 연산량은 hackathon/demo-log.md에 있다
+
+## devnet 배포 절차 (예선 후)
+
+1. devnet 전용 지갑에 SOL 약 2.5개를 받는다 (https://faucet.solana.com, 사람이 직접)
+2. 배포
+
+    ```sh
+    solana program deploy --url devnet --keypair <devnet 지갑> \
+      --program-id target/deploy/staple_vault-keypair.json target/deploy/staple_vault.so
+    ```
+
+3. 시연
+
+    ```sh
+    STPL_RPC_URL=https://api.devnet.solana.com STPL_WALLET=<devnet 지갑> yarn demo
+    ```
+
+    - 시연 한 번에 지갑에서 약 0.62 SOL이 나간다(로컬 실측). 그중 0.6 SOL은 참여자 세 명에게 0.2 SOL씩 준 것이다
+4. 이 문서의 "프로그램 ID (devnet)" 칸과 hackathon/demo-log.md를 갱신한다
+
+- 메인넷 배포와 실제 자산 사용은 이 MVP의 범위가 아니다
