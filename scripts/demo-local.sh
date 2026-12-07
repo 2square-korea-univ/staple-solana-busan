@@ -42,7 +42,10 @@ cleanup() {
 trap cleanup EXIT
 
 echo "[1/4] 로컬 validator 시작"
+# gossip을 기본값(8000)에 두면 같은 컴퓨터의 다른 validator와 겹쳐 시작하지 못한다.
+# Anchor.toml의 [test.validator]와 같은 값을 쓴다.
 solana-test-validator --reset --quiet --ledger "${WORK_DIR}/ledger" --rpc-port "$RPC_PORT" \
+  --gossip-port 8801 --dynamic-port-range 8802-8852 \
   >"${WORK_DIR}/validator.log" 2>&1 &
 VALIDATOR_PID=$!
 

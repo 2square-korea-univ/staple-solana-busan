@@ -16,3 +16,10 @@ wallet = "~/.config/solana/id.json"
 test = "yarn run ts-mocha -p ./tsconfig.json -t 1000000 \"tests/**/*.ts\""
 
 [hooks]
+
+# `anchor test --validator legacy`가 띄우는 validator의 포트.
+# 기본값이면 gossip이 8000번을 잡는데, 같은 컴퓨터에 다른 validator가 떠 있으면 그 포트가
+# 겹쳐 시작하지 못한다. scripts/record-demo.ts와 scripts/demo-local.sh도 같은 값을 쓴다.
+[test.validator]
+gossip_port = 8801
+dynamic_port_range = "8802-8852"

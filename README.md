@@ -93,6 +93,8 @@
   scripts/
     demo-local.sh   validator 시작 → 배포 → 시연 → 종료
     demo.ts         시연 본문, hackathon/demo-log.md를 쓴다
+    record-demo.sh  데모 영상 녹화용 시연. 준비(빌드, 테스트) 뒤 장면별 화면을 돌린다
+    record-demo.ts  녹화용 화면 본문. 장면마다 핵심 값만 보여 준다
     env.sh          도구 경로 설정
   hackathon/        제출 문서와 시연 기록
 ```
@@ -152,6 +154,7 @@ anchor build
 
     - Anchor 1.2.2의 기본 validator는 surfpool이다. `--validator legacy`가 `solana-test-validator`를 쓴다
     - 지갑이 `~/.config/solana/id.json`에 없으면 `--provider.wallet <키 파일>`을 붙인다
+    - validator는 RPC 8899, faucet 9900, gossip 8801, 그 밖의 포트 8802~8852를 쓴다(`Anchor.toml`의 `[test.validator]`). gossip을 기본값 8000에 두면 같은 컴퓨터에 다른 validator가 떠 있을 때 시작하지 못한다. 시연 스크립트 두 개도 같은 포트를 쓴다
 
 - 시연 (validator 시작 → 프로그램 배포 → 예치 → NAV → 상환 → 종료)
 
@@ -162,6 +165,16 @@ anchor build
     - 단계마다 Enter를 기다리게 하려면(영상 녹화용) `STPL_DEMO_PAUSE=1`을 앞에 붙인다
     - 끝난 뒤 validator를 켜 두려면 `STPL_KEEP_VALIDATOR=1`을 붙인다. Solana Explorer의 Custom RPC로 트랜잭션을 볼 수 있다
     - 결과는 `hackathon/demo-log.md`에 덮어쓴다
+
+- 데모 영상 녹화용 시연 (준비 → validator 시작 → 배포 → 예치 → NAV → 한도 거절 → 가격 갱신 → 상환 → 권한 거절 → 정리)
+
+    ```sh
+    bash scripts/record-demo.sh
+    ```
+
+    - 장면마다 제목 한 줄과 핵심 값(NAV, 잔액, 트랜잭션 서명 앞부분)만 보여 준다. 성공은 초록, 거절은 빨강이다
+    - 대본의 장면 길이에 맞춰 약 3분으로 돌리려면 `STPL_REC_PAUSE=script`를 앞에 붙인다
+    - 녹화 방법과 옵션은 [hackathon/demo-video-script.md](hackathon/demo-video-script.md)에 있다. `hackathon/demo-log.md`는 건드리지 않는다
 
 ## 시연 결과 요약
 

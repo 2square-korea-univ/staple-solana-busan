@@ -9,7 +9,8 @@
     "demo": "ts-node -P tsconfig.json scripts/demo.ts",
     "lint": "prettier \"client/**/*.ts\" \"scripts/**/*.ts\" \"tests/**/*.ts\" --check",
     "lint:fix": "prettier \"client/**/*.ts\" \"scripts/**/*.ts\" \"tests/**/*.ts\" -w",
-    "demo:local": "bash scripts/demo-local.sh"
+    "demo:local": "bash scripts/demo-local.sh",
+    "demo:record": "bash scripts/record-demo.sh"
   },
   "dependencies": {
     "@anchor-lang/core": "^1.2.2",
