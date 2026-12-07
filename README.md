@@ -255,7 +255,7 @@ cd app && yarn install && yarn dev    # http://localhost:5173/ 랜딩, http://lo
 | `VITE_STPL_PROGRAM_ID` | `app/src/idl/staple_vault.json`의 주소 | 프로그램 ID |
 | `VITE_STPL_VAULT_ADMIN` | localnet 없음, devnet은 `app/src/deployments/devnet.json`의 관리자 | 처음 열 금고의 관리자 주소. 주소창의 `?admin=`이 먼저다 |
 
-- devnet으로 띄우기: `yarn dev --mode devnet`(`app/.env.devnet`을 읽는다)
+- devnet으로 띄우기: `yarn dev --mode devnet`. 모드 이름 `devnet`이 `VITE_STPL_CLUSTER=devnet`과 같다
 - 하위 경로에 올릴 때는 빌드에 `STPL_BASE=/<경로>/`를 준다(GitHub Pages는 `/staple-solana-busan/`)
 
 ### 확인 명령

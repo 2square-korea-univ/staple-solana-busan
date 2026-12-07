@@ -16,7 +16,8 @@ export type Cluster = "localnet" | "devnet";
 
 const env = import.meta.env;
 
-export const CLUSTER: Cluster = env.VITE_STPL_CLUSTER === "devnet" ? "devnet" : "localnet";
+// `vite build --mode devnet`(yarn build:devnet)도 devnet이다. 저장소가 .env.* 파일을 받지 않으므로 모드 이름으로 정한다.
+export const CLUSTER: Cluster = env.VITE_STPL_CLUSTER === "devnet" || env.MODE === "devnet" ? "devnet" : "localnet";
 
 const DEFAULT_RPC: Record<Cluster, string> = {
   localnet: "http://127.0.0.1:8899",
