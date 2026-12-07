@@ -55,6 +55,16 @@ export function reservePda(programId: PublicKey, vault: PublicKey, mint: PublicK
   )[0];
 }
 
+/** 시연용 모의 토큰 faucet PDA. 이 주소가 모의 토큰 mint의 발행 권한을 가진다. */
+export function faucetPda(programId: PublicKey, vault: PublicKey, mint: PublicKey): PublicKey {
+  return PublicKey.findProgramAddressSync([enc.encode("faucet"), vault.toBytes(), mint.toBytes()], programId)[0];
+}
+
+/** faucet 수령 기록 PDA. 계정이 있으면 그 지갑은 이미 받았다. */
+export function faucetClaimPda(programId: PublicKey, faucet: PublicKey, user: PublicKey): PublicKey {
+  return PublicKey.findProgramAddressSync([enc.encode("faucet_claim"), faucet.toBytes(), user.toBytes()], programId)[0];
+}
+
 function divide(numerator: bigint, denominator: bigint, roundUp: boolean): bigint {
   const quotient = numerator / denominator;
   return roundUp && numerator % denominator !== 0n ? quotient + 1n : quotient;

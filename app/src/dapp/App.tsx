@@ -1,13 +1,22 @@
 import { useCallback, useMemo, useState } from "react";
 import { useAnchorWallet, useConnection, useWallet } from "@solana/wallet-adapter-react";
-import { CLUSTER, IS_LOCAL, PROGRAM_ID, RPC_URL } from "../lib/config";
+import { CLUSTER, IS_LOCAL, LANDING_URL, PROGRAM_ID, RPC_URL } from "../lib/config";
 import { makeProgram, readOnlyWallet } from "../lib/vault";
 import { Actions } from "./Actions";
 import { Activity } from "./Activity";
 import { DemoTools } from "./DemoTools";
 import type { DemoWalletAdapter } from "./demoWallet";
 import { Holdings } from "./Holdings";
-import { type ActionResult, useActions, useChainStatus, useHoldings, useNow, useVault, useVaultAdmin } from "./hooks";
+import {
+  type ActionResult,
+  useActions,
+  useChainStatus,
+  useFaucets,
+  useHoldings,
+  useNow,
+  useVault,
+  useVaultAdmin,
+} from "./hooks";
 import { Setup } from "./Setup";
 import { VaultOverview } from "./VaultOverview";
 import { WalletMenu } from "./WalletMenu";
@@ -47,12 +56,13 @@ export function App({ demo }: { demo: DemoWalletAdapter }) {
 
   const view = vaultQuery.state.status === "ready" ? vaultQuery.state.data : null;
   const holdings = useHoldings(connection, publicKey, view?.mints ?? [], view?.vault.shareMint ?? null, refreshKey);
+  const faucets = useFaucets(program, view?.vault.address ?? null, view?.mints ?? [], publicKey, refreshKey);
 
   return (
     <>
       <header className="bar">
         <div className="container bar__inner">
-          <a className="wordmark" href="/" aria-label="STAPLE 소개 페이지">
+          <a className="wordmark" href={LANDING_URL} aria-label="STAPLE 소개 페이지">
             staple
           </a>
           <p className="bar__network" role="status">
@@ -66,7 +76,9 @@ export function App({ demo }: { demo: DemoWalletAdapter }) {
         </div>
       </header>
 
-      {IS_LOCAL && chain === "ok" && <DemoTools view={view} run={run} busy={actions.busy} demo={demo} />}
+      {chain === "ok" && (
+        <DemoTools view={view} faucets={faucets} program={program} run={run} busy={actions.busy} demo={demo} />
+      )}
 
       <main className="container main">
         {chain === "checking" && <div className="skeleton" aria-busy="true" aria-label="네트워크 확인 중" />}
@@ -74,10 +86,19 @@ export function App({ demo }: { demo: DemoWalletAdapter }) {
         {chain === "down" && (
           <section className="state" role="alert">
             <h1>RPC에 닿지 않는다</h1>
-            <p>
-              <span className="mono">{RPC_URL}</span>에서 응답이 없다. 저장소 루트에서 로컬 validator를 켠다.
-            </p>
-            <pre className="code">bash app/scripts/localnet.sh</pre>
+            {IS_LOCAL ? (
+              <>
+                <p>
+                  <span className="mono">{RPC_URL}</span>에서 응답이 없다. 저장소 루트에서 로컬 validator를 켠다.
+                </p>
+                <pre className="code">bash app/scripts/localnet.sh</pre>
+              </>
+            ) : (
+              <p>
+                <span className="mono">{RPC_URL}</span>에서 응답이 없다. 공개 devnet RPC가 잠시 요청을 막았을 수 있다.
+                조금 뒤 다시 확인한다.
+              </p>
+            )}
             <button type="button" className="btn btn--quiet" onClick={recheck}>
               다시 확인
             </button>
@@ -88,10 +109,10 @@ export function App({ demo }: { demo: DemoWalletAdapter }) {
           <section className="state" role="alert">
             <h1>프로그램이 배포돼 있지 않다</h1>
             <p>
-              <span className="mono">{PROGRAM_ID.toBase58()}</span> 계정이 이 네트워크에 없다. 아래 스크립트가
-              프로그램을 배포한다.
+              <span className="mono">{PROGRAM_ID.toBase58()}</span> 계정이 이 네트워크({CLUSTER})에 없다.
+              {IS_LOCAL ? " 아래 스크립트가 프로그램을 배포한다." : " devnet 배포 전이다."}
             </p>
-            <pre className="code">bash app/scripts/localnet.sh</pre>
+            {IS_LOCAL && <pre className="code">bash app/scripts/localnet.sh</pre>}
             <button type="button" className="btn btn--quiet" onClick={recheck}>
               다시 확인
             </button>

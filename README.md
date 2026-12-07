@@ -10,7 +10,7 @@
 - 프로그램 ID (devnet): 예선 후 배포 예정
     - 이유: devnet 공식 RPC 에어드롭이 닫혀 있고(`The RPC faucet is closed on this cluster`), 웹 faucet은 사람이 직접 받아야 한다
     - 배포 명령은 로컬 시연이 쓰는 `solana program deploy`와 같고 `--url`만 바뀐다
-- 테스트: 통합 42개, 단위 11개 모두 통과
+- 테스트: 통합 47개, 단위 11개 모두 통과
 - 시연 기록: [hackathon/demo-log.md](hackathon/demo-log.md) (스크립트가 쓴 실제 실행 결과)
 - 제출 문서: [hackathon/](hackathon/README.md)
     - [pitch-track2-solana-venture.md](hackathon/pitch-track2-solana-venture.md): 트랙 2 (Solana Venture) 소개서
@@ -23,6 +23,7 @@
 - 예치: 자산을 넣으면 가치만큼 STAPLE을 받는다
 - 상환: STAPLE을 태우면 금고의 모든 자산을 지분 비율대로 받는다(바스켓 비례)
 - NAV 조회: 장부 수량 × 저장된 가격의 합, 지분 1개 가격, 가격이 오래됐는지
+- 시연용 faucet: 관리자가 모의 토큰마다 열고, 누구나 지갑당 한 번 받는다. 모의 토큰 mint의 발행 권한을 faucet PDA가 갖는다. 금고 회계와는 관계없다
 
 | 명령 | 누가 | 하는 일 |
 | --- | --- | --- |
@@ -33,6 +34,8 @@
 | `deposit` | 사용자 | 자산 예치 → STAPLE 발행 |
 | `redeem` | 사용자 | STAPLE 소각 → 모든 자산을 비례 지급 |
 | `nav` | 누구나 | NAV 조회(상태를 바꾸지 않음) |
+| `open_faucet` | 관리자 | 시연용: 등록된 모의 토큰의 faucet 열기. 발행 권한이 faucet PDA인 mint만 된다 |
+| `claim_faucet` | 누구나 | 시연용: faucet에서 정해진 수량 받기. 지갑당 한 번(수령 기록 PDA) |
 
 ## 단위와 반올림
 
@@ -75,6 +78,9 @@
     - 수수료 납부자가 따로 서명하면 1243바이트로 한도(1232)를 넘는다. 주소 조회 테이블이 필요하다
 - 자릿수가 작은 자산은 내림 손실이 크다
     - 예: 자릿수 0인 자산 5개가 든 금고에서 지분 절반 미만을 상환하면 2개만 나온다(테스트로 확인)
+- 시연용 faucet은 모의 토큰에만 열린다
+    - 발행 권한이 faucet PDA인 mint에만 열리므로, 발행자가 따로 있는 실제 자산에는 쓸 수 없다(테스트로 확인)
+    - 지갑당 한 번이지만 지갑을 새로 만들면 또 받는다. 값이 없는 모의 토큰이라 막지 않는다
 - 외부 감사는 받지 않았다. 실제 자산을 넣으면 안 된다
 
 ## 폴더 구성
@@ -82,14 +88,14 @@
 ```text
 .
   programs/staple_vault/src/
-    lib.rs          명령 7개와 계정 검증
+    lib.rs          명령 9개(시연용 faucet 2개 포함)와 계정 검증
     state.rs        Vault, AssetSlot
     math.rs         정수 연산과 반올림, 단위 테스트 11개
     constants.rs    단위, PDA seed, 한도
-    error.rs        오류 22개
+    error.rs        오류 23개
     events.rs       이벤트 6개
   client/staple.ts  PDA 주소, 프로그램과 같은 계산(bigint), 상환 계정 목록
-  tests/            통합 테스트 42개 (로컬 validator)
+  tests/            통합 테스트 47개 (로컬 validator)
   scripts/
     demo-local.sh   validator 시작 → 배포 → 시연 → 종료
     demo.ts         시연 본문, hackathon/demo-log.md를 쓴다
@@ -195,7 +201,7 @@ anchor build
 
 ## 웹 앱 (app/)
 
-랜딩 페이지(`/`)와 금고 앱(`/app/`)이다. Vite 6, React 18, Solana wallet-adapter, Anchor IDL 클라이언트(`@anchor-lang/core` 1.2.2)로 만들었다. 기본 네트워크는 로컬 validator다.
+랜딩 페이지(`/`)와 금고 앱(`/app/`)이다. Vite 6, React 18, Solana wallet-adapter, Anchor IDL 클라이언트(`@anchor-lang/core` 1.2.2)로 만들었다. 개발 기본값은 로컬 validator이고, 공개 앱은 devnet으로 빌드해 GitHub Pages에 올린다(아래 "devnet 배포와 공개 앱").
 
 ### 로컬에서 돌리기
 
@@ -208,8 +214,10 @@ cd app && yarn install && yarn dev    # http://localhost:5173/ 랜딩, http://lo
 ```
 
 - 앱에서 "데모 지갑 연결" 다음 "데모 금고 만들기"를 누르면 시연과 같은 금고가 생긴다
-    - 모의 자산 mUSDC(SPL Token)와 BPLR(Token-2022, 온체인 메타데이터)를 발행하고, 금고 생성과 자산 등록을 지갑 서명 한 번으로 한다
+    - 모의 자산 mUSDC(SPL Token)와 BPLR(Token-2022, 온체인 메타데이터)를 만들고 발행 권한을 faucet PDA로 넘긴다
+    - 금고 생성, 자산 등록, faucet 열기를 지갑 서명 한 번으로 한다
 - 화면 위 "로컬 시연 도구" 띠에서 SOL과 모의 토큰을 받고, 데모 지갑을 여러 개 만들어 투자자를 바꿔 가며 예치와 상환을 한다
+    - 모의 토큰은 faucet에서 지갑마다 한 번 받는다(1,000 mUSDC, 100 BPLR)
 - 트랜잭션마다 서명이 Solana Explorer(Custom RPC) 링크로 남고, 실패하면 프로그램 오류 이름과 한국어 설명이 나온다
 - 상태 보기와 끄기
 
@@ -231,9 +239,10 @@ cd app && yarn install && yarn dev    # http://localhost:5173/ 랜딩, http://lo
 
 - 데모 지갑: 브라우저가 만든 임시 키다. 확장 프로그램 없이 시연할 수 있다
     - 키는 이 브라우저의 localStorage에만 있다. 로컬 validator 시연 전용이고 실제 자산에 쓰면 안 된다
-    - 모의 토큰의 발행 키도 같은 곳에 있어서, 모의 토큰 받기는 이 브라우저에서 만든 금고의 자산에만 된다
+    - 모의 자산 mint를 만들 때 수수료를 내는 임시 키도 같은 곳에 있다. 만든 직후 발행 권한을 faucet PDA로 넘기므로 이 키로 더 발행하지는 못한다
+    - devnet 빌드에서는 데모 지갑이 빠진다. 수수료 SOL을 줄 곳이 없어서다. 지갑 없이 읽기 전용으로 보거나 Phantom, Solflare를 쓴다
 - Phantom, Solflare: 오른쪽 위 지갑 메뉴에서 고른다. 지갑의 네트워크를 앱과 같은 클러스터로 맞춘다
-    - 두 지갑의 연결 코드는 넣었지만 실제 확장 프로그램으로는 확인하지 않았다. 확인은 데모 지갑으로 했다
+    - devnet에서 쓰려면 지갑을 devnet으로 바꾸고 수수료용 devnet SOL을 https://faucet.solana.com 에서 받는다
 
 ### 환경변수
 
@@ -241,12 +250,13 @@ cd app && yarn install && yarn dev    # http://localhost:5173/ 랜딩, http://lo
 
 | 변수 | 기본값 | 뜻 |
 | --- | --- | --- |
-| `VITE_STPL_CLUSTER` | `localnet` | `localnet` 또는 `devnet`. devnet이면 에어드롭과 모의 토큰 도구를 숨기고 탐색기 링크를 devnet으로 건다 |
+| `VITE_STPL_CLUSTER` | `localnet` | `localnet` 또는 `devnet`. devnet이면 데모 지갑과 SOL 에어드롭을 빼고 탐색기 링크를 devnet으로 건다 |
 | `VITE_STPL_RPC_URL` | localnet `http://127.0.0.1:8899`, devnet `https://api.devnet.solana.com` | RPC 주소 |
 | `VITE_STPL_PROGRAM_ID` | `app/src/idl/staple_vault.json`의 주소 | 프로그램 ID |
-| `VITE_STPL_VAULT_ADMIN` | 없음 | 처음 열 금고의 관리자 주소. 주소창의 `?admin=`이 먼저다 |
+| `VITE_STPL_VAULT_ADMIN` | localnet 없음, devnet은 `app/src/deployments/devnet.json`의 관리자 | 처음 열 금고의 관리자 주소. 주소창의 `?admin=`이 먼저다 |
 
-- devnet 예: `VITE_STPL_CLUSTER=devnet VITE_STPL_VAULT_ADMIN=<관리자 주소> yarn dev`. 프로그램은 아직 devnet에 없다(위 "devnet 배포 절차")
+- devnet으로 띄우기: `yarn dev --mode devnet`(`app/.env.devnet`을 읽는다)
+- 하위 경로에 올릴 때는 빌드에 `STPL_BASE=/<경로>/`를 준다(GitHub Pages는 `/staple-solana-busan/`)
 
 ### 확인 명령
 
@@ -254,12 +264,13 @@ cd app && yarn install && yarn dev    # http://localhost:5173/ 랜딩, http://lo
 
 ```sh
 yarn typecheck
-yarn build                                          # dist/에 랜딩과 앱
+yarn build                                          # dist/에 랜딩과 앱 (로컬 validator용)
+yarn build:devnet                                   # 같은 것을 devnet 모드로
 STPL_RPC_URL=http://127.0.0.1:8899 yarn e2e         # 앱과 같은 클라이언트 코드로 시연 시나리오를 validator에서 다시 돌린다
 yarn sync-idl                                       # 프로그램을 고치고 anchor build 한 뒤 IDL과 타입을 app/src/idl로 복사
 ```
 
-- `yarn e2e`는 금고 생성, 예치 두 번, 비중 한도 거절(`WeightCapExceeded`), 가격 갱신, 상환, 권한 거절(`Unauthorized`)을 차례로 하고 숫자가 위 "시연 결과 요약"과 같은지 본다
+- `yarn e2e`는 금고 생성, faucet 받기와 두 번째 거절, 예치 두 번, 비중 한도 거절(`WeightCapExceeded`), 가격 갱신, 상환, 권한 거절(`Unauthorized`)을 차례로 하고 숫자가 위 "시연 결과 요약"과 같은지 본다
 
 ### app/ 구성
 
@@ -267,31 +278,38 @@ yarn sync-idl                                       # 프로그램을 고치고 
 app/
   index.html          랜딩 (스크립트 없이 읽힌다)
   app/index.html      금고 앱 진입점
-  src/lib/            PDA 주소, 단위 계산(bigint), 트랜잭션 빌더, 오류 22개의 한국어 설명
+  src/lib/            PDA 주소, 단위 계산(bigint), 트랜잭션 빌더, 오류 23개의 한국어 설명
   src/dapp/           앱 화면 (금고 상태, 예치, 상환, 관리자, 내 지갑, 작업 기록)
   src/landing/        랜딩 스타일
   src/idl/            anchor build가 만든 IDL과 타입의 복사본
+  src/deployments/    devnet 시연 금고의 공개 주소 (devnet-init.ts가 쓴다)
   public/screens/     랜딩에 쓴 앱 화면 캡처 (로컬 validator에서 찍음)
-  scripts/            localnet.sh, e2e-localnet.ts, sync-idl.mjs
+  scripts/            localnet.sh, e2e-localnet.ts, sync-idl.mjs, devnet-deploy.sh, devnet-init.ts, devnet-smoke.ts
 ```
 
-## devnet 배포 절차 (예선 후)
+## devnet 배포와 공개 앱
 
-1. devnet 전용 지갑에 SOL 약 2.5개를 받는다 (https://faucet.solana.com, 사람이 직접)
-2. 배포
-
-    ```sh
-    solana program deploy --url devnet --keypair <devnet 지갑> \
-      --program-id target/deploy/staple_vault-keypair.json target/deploy/staple_vault.so
-    ```
-
-3. 시연
+1. 배포 지갑에 devnet SOL을 2.5개 이상 받는다 (https://faucet.solana.com, 사람이 직접. devnet RPC 에어드롭은 닫혀 있다)
+2. 프로그램 배포. 끊기면 같은 명령을 다시 돌린다(버퍼 키를 `app/.devnet/`에 남겨 이어 쓴다)
 
     ```sh
-    STPL_RPC_URL=https://api.devnet.solana.com STPL_WALLET=<devnet 지갑> yarn demo
+    anchor build
+    bash app/scripts/devnet-deploy.sh
     ```
 
-    - 시연 한 번에 지갑에서 약 0.62 SOL이 나간다(로컬 실측). 그중 0.6 SOL은 참여자 세 명에게 0.2 SOL씩 준 것이다
-4. 이 문서의 "프로그램 ID (devnet)" 칸과 hackathon/demo-log.md를 갱신한다
+    - 키 경로 기본값: 배포 지갑 `~/.config/solana/stpl-hackathon/devnet-admin.json`, 프로그램 키 `~/.config/solana/stpl-hackathon/staple_vault-program-keypair.json`. `STPL_DEVNET_KEYPAIR`, `STPL_PROGRAM_KEYPAIR`로 바꾼다
+3. 시연 금고 만들기: 모의 자산 두 개, 금고, 자산 등록과 가격, faucet, 관리자의 시드 예치(1,000 mUSDC, 60 BPLR). 공개 주소를 `app/src/deployments/devnet.json`에 쓴다
 
+    ```sh
+    cd app && yarn devnet:init
+    ```
+
+4. 확인: 시험 지갑으로 faucet 받기, 예치, 상환을 한 번씩 한다
+
+    ```sh
+    yarn devnet:smoke
+    ```
+
+5. 공개 앱: main에 push하면 `.github/workflows/pages.yml`이 `yarn build:devnet`으로 빌드해 GitHub Pages에 올린다. 비밀값은 쓰지 않는다
+- CLI 시연(`scripts/demo.ts`)도 devnet에서 돈다: `STPL_RPC_URL=https://api.devnet.solana.com STPL_WALLET=<devnet 지갑> yarn demo`. 한 번에 약 0.62 SOL이 나간다(로컬 실측)
 - 메인넷 배포와 실제 자산 사용은 이 MVP의 범위가 아니다

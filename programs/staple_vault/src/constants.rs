@@ -17,6 +17,16 @@ pub const SHARE_MINT_SEED: &[u8] = b"share_mint";
 #[constant]
 pub const RESERVE_SEED: &[u8] = b"reserve";
 
+/// 시연용 모의 토큰 faucet PDA seed. 전체 seed는 `["faucet", vault, asset_mint]`.
+/// 이 PDA가 모의 토큰 mint의 발행 권한을 가진다.
+#[constant]
+pub const FAUCET_SEED: &[u8] = b"faucet";
+
+/// faucet 수령 기록 PDA seed. 전체 seed는 `["faucet_claim", faucet, user]`.
+/// 이 계정이 있으면 그 지갑은 그 faucet에서 이미 받았다.
+#[constant]
+pub const FAUCET_CLAIM_SEED: &[u8] = b"faucet_claim";
+
 /// 금고 하나가 담을 수 있는 자산 슬롯 수.
 /// 상환은 모든 슬롯의 계정 3개(mint, 보관 계정, 받는 계정)를 한 트랜잭션에 실어야 한다.
 /// 슬롯 8개 상환은 지분 주인이 수수료도 낼 때(서명 1개) 기존 형식 트랜잭션 한도(1232바이트)

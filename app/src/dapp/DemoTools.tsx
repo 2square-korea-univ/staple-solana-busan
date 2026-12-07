@@ -1,22 +1,33 @@
 import { useConnection, useWallet } from "@solana/wallet-adapter-react";
 import type { PublicKey } from "@solana/web3.js";
-import { parseUnits, short } from "../lib/staple";
-import { DEMO_ASSETS, airdrop, mintMock } from "../lib/vault";
-import { DemoWalletAdapter, DemoWalletName, demoWalletKeys, issuerKeypair } from "./demoWallet";
+import { DEVNET_SOL_FAUCET, IS_LOCAL } from "../lib/config";
+import { prettyUnits, short } from "../lib/staple";
+import { airdrop, claimFaucets, type FaucetState, type StapleProgram } from "../lib/vault";
+import { DemoWalletAdapter, DemoWalletName, demoWalletKeys } from "./demoWallet";
 import type { ActionResult, ActivityEntry, VaultView } from "./hooks";
 import { labelFor } from "./labels";
 import { Spinner } from "./ui";
 
 type Run = (label: string, action: () => Promise<ActionResult>) => Promise<ActivityEntry>;
 
-/** 로컬 validator 전용 도구: SOL 받기, 모의 토큰 받기, 데모 지갑 바꾸기. */
+const CLAIM = "모의 토큰 받기";
+const AIRDROP = "SOL 2개 받기";
+
+/**
+ * 시연 도구 띠. faucet에서 모의 토큰 받기(로컬, devnet 모두, 지갑당 한 번).
+ * 로컬에서는 SOL 에어드롭과 데모 지갑 바꾸기를 더한다. devnet에서 지갑이 없으면 읽기 전용 안내를 한다.
+ */
 export function DemoTools({
   view,
+  faucets,
+  program,
   run,
   busy,
   demo,
 }: {
   view: VaultView | null;
+  faucets: FaucetState[] | null;
+  program: StapleProgram;
   run: Run;
   busy: string | null;
   demo: DemoWalletAdapter;
@@ -25,67 +36,73 @@ export function DemoTools({
   const { publicKey, wallet } = useWallet();
   const isDemo = wallet?.adapter.name === DemoWalletName;
   const keys = isDemo ? demoWalletKeys() : [];
-  const issuer = issuerKeypair();
-  const mintable = view ? view.mints.filter((info) => info.mintAuthority?.equals(issuer.publicKey)) : [];
 
-  if (!publicKey) return null;
+  if (!publicKey) {
+    if (IS_LOCAL) return null;
+    return (
+      <div className="demo-tools" aria-label="devnet 시연 안내">
+        <div className="container demo-tools__inner">
+          <p className="demo-tools__note">
+            지갑 없이 읽기 전용으로 보는 중이다. 예치, 상환, 모의 토큰 받기는 devnet으로 맞춘 Phantom이나 Solflare
+            지갑과 수수료용 devnet SOL이 필요하다.
+          </p>
+          <a className="btn btn--quiet btn--small" href={DEVNET_SOL_FAUCET} target="_blank" rel="noreferrer">
+            devnet SOL 받기
+          </a>
+        </div>
+      </div>
+    );
+  }
   const owner: PublicKey = publicKey;
 
-  const grant = () =>
-    run(`모의 토큰 받기`, async () => {
-      const signatures: string[] = [];
-      if ((await connection.getBalance(issuer.publicKey)) < 100_000_000) {
-        signatures.push(await airdrop(connection, issuer.publicKey, 2));
-      }
-      for (const info of mintable) {
-        const index = view!.mints.indexOf(info);
-        const slot = view!.vault.assets[index];
-        const symbol = labelFor(info, index);
-        const preset = DEMO_ASSETS.find((asset) => asset.symbol === symbol);
-        signatures.push(await mintMock(connection, issuer, info, owner, parseUnits(preset?.grant ?? "1000", slot.decimals)));
-      }
-      return signatures;
-    });
+  const slots = view && faucets ? view.mints.map((info, index) => ({ info, index, faucet: faucets[index] })) : [];
+  const claimable = slots.filter((slot) => slot.faucet?.open && slot.faucet.claimed === false);
+  const anyOpen = slots.some((slot) => slot.faucet?.open);
+  const grantText = claimable
+    .map(({ info, index, faucet }) => `${prettyUnits(faucet.amountPerClaim, view!.vault.assets[index].decimals, 0)} ${labelFor(info, index)}`)
+    .join(", ");
+
+  const claim = () =>
+    run(CLAIM, async () => ({
+      signatures: [await claimFaucets(program, view!.mints, faucets!)],
+      detail: `받은 토큰 ${grantText}`,
+    }));
 
   return (
-    <div className="demo-tools" aria-label="로컬 시연 도구">
+    <div className="demo-tools" aria-label="시연 도구">
       <div className="container demo-tools__inner">
-        <p className="demo-tools__label">로컬 시연 도구</p>
+        <p className="demo-tools__label">{IS_LOCAL ? "로컬 시연 도구" : "devnet 시연 도구"}</p>
         <div className="demo-tools__buttons">
+          {IS_LOCAL ? (
+            <button
+              type="button"
+              className="btn btn--quiet btn--small"
+              disabled={Boolean(busy)}
+              aria-busy={busy === AIRDROP}
+              onClick={() => run(AIRDROP, () => airdrop(connection, owner, 2))}
+            >
+              {busy === AIRDROP && <Spinner />}
+              {AIRDROP}
+            </button>
+          ) : (
+            <a className="btn btn--quiet btn--small" href={DEVNET_SOL_FAUCET} target="_blank" rel="noreferrer">
+              devnet SOL 받기
+            </a>
+          )}
           <button
             type="button"
             className="btn btn--quiet btn--small"
-            disabled={Boolean(busy)}
-            aria-busy={busy === "SOL 2개 받기"}
-            onClick={() => run("SOL 2개 받기", () => airdrop(connection, owner, 2))}
+            disabled={Boolean(busy) || claimable.length === 0}
+            aria-busy={busy === CLAIM}
+            title={claimable.length === 0 ? (anyOpen ? "이 지갑은 이미 받았다. faucet은 지갑마다 한 번이다." : "이 금고에는 열린 faucet이 없다.") : undefined}
+            onClick={claim}
           >
-            {busy === "SOL 2개 받기" && <Spinner />}
-            SOL 2개 받기
-          </button>
-          <button
-            type="button"
-            className="btn btn--quiet btn--small"
-            disabled={Boolean(busy) || mintable.length === 0}
-            aria-busy={busy === "모의 토큰 받기"}
-            title={mintable.length === 0 ? "이 브라우저의 발행 키로 만든 모의 자산이 없다" : undefined}
-            onClick={grant}
-          >
-            {busy === "모의 토큰 받기" && <Spinner />}
-            모의 토큰 받기
-            {mintable.length > 0 && (
-              <span className="muted">
-                {" "}
-                {mintable
-                  .map((info) => {
-                    const index = view!.mints.indexOf(info);
-                    const preset = DEMO_ASSETS.find((asset) => asset.symbol === labelFor(info, index));
-                    return `${preset?.grant ?? "1000"} ${labelFor(info, index)}`;
-                  })
-                  .join(", ")}
-              </span>
-            )}
+            {busy === CLAIM && <Spinner />}
+            {claimable.length > 0 ? CLAIM : anyOpen ? "모의 토큰 받음" : CLAIM}
+            {claimable.length > 0 && <span className="muted"> {grantText}</span>}
           </button>
         </div>
+        {anyOpen && <p className="demo-tools__note">faucet은 지갑마다 한 번이다.</p>}
         {isDemo && (
           <div className="demo-tools__wallets">
             <label htmlFor="demo-wallet">데모 지갑</label>

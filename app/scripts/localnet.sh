@@ -97,9 +97,19 @@ else
 fi
 echo "      solana-test-validator $(solana cluster-version --url "$RPC_URL")"
 
+# 배포된 프로그램이 지금 빌드와 같은지. 프로그램 데이터는 뒤가 0으로 채워질 수 있어 빌드 크기만큼만 견준다.
+same_program() {
+  local dump="$STATE_DIR/deployed.so"
+  solana program dump "$PROGRAM_ID" "$dump" --url "$RPC_URL" >/dev/null 2>&1 || return 1
+  cmp -s -n "$(wc -c <"$PROGRAM_SO" | tr -d ' ')" "$dump" "$PROGRAM_SO"
+  local result=$?
+  rm -f "$dump"
+  return $result
+}
+
 echo "[2/3] 프로그램 배포 확인 (${PROGRAM_ID})"
-if solana program show "$PROGRAM_ID" --url "$RPC_URL" >/dev/null 2>&1; then
-  echo "      이미 배포돼 있다"
+if solana program show "$PROGRAM_ID" --url "$RPC_URL" >/dev/null 2>&1 && same_program; then
+  echo "      이미 배포돼 있다 (지금 빌드와 같다)"
 else
   [ -f "$DEPLOYER" ] || solana-keygen new --no-bip39-passphrase --silent --outfile "$DEPLOYER" >/dev/null
   solana airdrop 10 --url "$RPC_URL" --keypair "$DEPLOYER" >/dev/null

@@ -8,6 +8,113 @@
   },
   "instructions": [
     {
+      "name": "claim_faucet",
+      "docs": [
+        "faucet에서 모의 토큰을 받는다. 누구나 부르고, 지갑 하나가 faucet 하나에서 한 번만 받는다.",
+        "",
+        "수령 기록 PDA를 만들어 두 번째 호출을 막는다. 이미 있으면 계정 생성이 실패한다.",
+        "받는 토큰 계정은 호출자 소유여야 한다. 기록 계정의 임대료와 수수료는 호출자가 낸다.",
+        "지갑을 새로 만들면 다시 받을 수 있다. 값이 없는 모의 토큰이라 그것까지 막지는 않는다."
+      ],
+      "discriminator": [
+        80,
+        7,
+        251,
+        108,
+        55,
+        145,
+        135,
+        68
+      ],
+      "accounts": [
+        {
+          "name": "user",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "faucet",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  102,
+                  97,
+                  117,
+                  99,
+                  101,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "faucet.vault",
+                "account": "Faucet"
+              },
+              {
+                "kind": "account",
+                "path": "faucet.mint",
+                "account": "Faucet"
+              }
+            ]
+          }
+        },
+        {
+          "name": "mint",
+          "writable": true,
+          "relations": [
+            "faucet"
+          ]
+        },
+        {
+          "name": "claim",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  102,
+                  97,
+                  117,
+                  99,
+                  101,
+                  116,
+                  95,
+                  99,
+                  108,
+                  97,
+                  105,
+                  109
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "faucet"
+              },
+              {
+                "kind": "account",
+                "path": "user"
+              }
+            ]
+          }
+        },
+        {
+          "name": "user_token",
+          "writable": true
+        },
+        {
+          "name": "token_program"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": []
+    },
+    {
       "name": "deposit",
       "docs": [
         "자산을 예치하고 STAPLE 지분을 받는다.",
@@ -246,6 +353,104 @@
           "name": "NavView"
         }
       }
+    },
+    {
+      "name": "open_faucet",
+      "docs": [
+        "시연용 모의 토큰 faucet을 연다. 관리자만 부른다.",
+        "",
+        "- `amount_per_claim`: 지갑 하나가 한 번 받는 수량(자산 최소 단위). 0은 거절한다.",
+        "",
+        "금고에 등록된 자산이고 그 mint의 발행 권한이 이 faucet PDA일 때만 연다. 실제 자산은",
+        "발행 권한이 발행자에게 있으므로 열리지 않는다. devnet 시연에서 심사위원이 배포 키 없이",
+        "모의 토큰을 받게 하려고 둔 명령이고, 장부 수량과 NAV와 지분은 건드리지 않는다.",
+        "faucet은 자산마다 한 번만 열고, 수량은 바꿀 수 없다."
+      ],
+      "discriminator": [
+        87,
+        160,
+        203,
+        77,
+        234,
+        164,
+        251,
+        45
+      ],
+      "accounts": [
+        {
+          "name": "admin",
+          "writable": true,
+          "signer": true,
+          "relations": [
+            "vault"
+          ]
+        },
+        {
+          "name": "vault",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  118,
+                  97,
+                  117,
+                  108,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault.admin",
+                "account": "Vault"
+              }
+            ]
+          }
+        },
+        {
+          "name": "asset_mint"
+        },
+        {
+          "name": "faucet",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  102,
+                  97,
+                  117,
+                  99,
+                  101,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault"
+              },
+              {
+                "kind": "account",
+                "path": "asset_mint"
+              }
+            ]
+          }
+        },
+        {
+          "name": "token_program"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "amount_per_claim",
+          "type": "u64"
+        }
+      ]
     },
     {
       "name": "redeem",
@@ -574,6 +779,32 @@
   ],
   "accounts": [
     {
+      "name": "Faucet",
+      "discriminator": [
+        146,
+        11,
+        249,
+        142,
+        199,
+        197,
+        61,
+        0
+      ]
+    },
+    {
+      "name": "FaucetClaim",
+      "discriminator": [
+        88,
+        39,
+        189,
+        221,
+        15,
+        215,
+        24,
+        248
+      ]
+    },
+    {
       "name": "Vault",
       "discriminator": [
         211,
@@ -777,6 +1008,11 @@
       "code": 6021,
       "name": "MathOverflow",
       "msg": "Arithmetic overflow"
+    },
+    {
+      "code": 6022,
+      "name": "FaucetNotMintAuthority",
+      "msg": "The faucet PDA must be the mint authority of the asset"
     }
   ],
   "types": [
@@ -986,6 +1222,67 @@
               "예치 뒤 NAV(USD × 10^6), 내림."
             ],
             "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Faucet",
+      "docs": [
+        "시연용 모의 토큰 faucet. PDA `[\"faucet\", vault, mint]`.",
+        "",
+        "이 PDA가 모의 토큰 mint의 발행 권한을 가진다. 실제 자산은 발행 권한이 발행자에게 있으므로",
+        "faucet을 열 수 없다(`open_faucet`이 거절한다). 금고 회계(장부 수량, NAV, 지분)와는",
+        "관계가 없다."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "vault",
+            "docs": [
+              "faucet을 연 금고."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "mint",
+            "docs": [
+              "발행할 모의 토큰 mint. 그 금고에 등록된 자산이다."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "amount_per_claim",
+            "docs": [
+              "지갑 하나가 한 번 받는 수량(자산 최소 단위)."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "bump",
+            "docs": [
+              "faucet PDA bump."
+            ],
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "FaucetClaim",
+      "docs": [
+        "faucet 수령 기록. PDA `[\"faucet_claim\", faucet, user]`. 계정이 있으면 이미 받은 지갑이다."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "claimed_at",
+            "docs": [
+              "받은 시각(Unix 초)."
+            ],
+            "type": "i64"
           }
         ]
       }
@@ -1258,6 +1555,24 @@
       ],
       "type": "u64",
       "value": "1000"
+    },
+    {
+      "name": "FAUCET_CLAIM_SEED",
+      "docs": [
+        "faucet 수령 기록 PDA seed. 전체 seed는 `[\"faucet_claim\", faucet, user]`.",
+        "이 계정이 있으면 그 지갑은 그 faucet에서 이미 받았다."
+      ],
+      "type": "bytes",
+      "value": "[102, 97, 117, 99, 101, 116, 95, 99, 108, 97, 105, 109]"
+    },
+    {
+      "name": "FAUCET_SEED",
+      "docs": [
+        "시연용 모의 토큰 faucet PDA seed. 전체 seed는 `[\"faucet\", vault, asset_mint]`.",
+        "이 PDA가 모의 토큰 mint의 발행 권한을 가진다."
+      ],
+      "type": "bytes",
+      "value": "[102, 97, 117, 99, 101, 116]"
     },
     {
       "name": "MAX_ASSETS",

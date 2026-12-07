@@ -1,0 +1,52 @@
+# 랜딩(/)과 금고 앱(/app/)을 GitHub Pages에 올린다. 앱은 devnet 모드로 빌드한다.
+# 비밀값은 쓰지 않는다. 빌드에 들어가는 값은 공개 주소(app/src/deployments/devnet.json)와
+# 공개 devnet RPC뿐이다.
+name: pages
+
+on:
+  push:
+    branches: [main]
+    paths: ["app/**", ".github/workflows/pages.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: yarn
+          cache-dependency-path: app/yarn.lock
+      - name: Install
+        working-directory: app
+        run: yarn install --frozen-lockfile
+      - name: Build (devnet)
+        working-directory: app
+        env:
+          STPL_BASE: /${{ github.event.repository.name }}/
+        run: yarn build:devnet
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: app/dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

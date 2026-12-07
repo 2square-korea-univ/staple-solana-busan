@@ -97,3 +97,29 @@ impl AssetSlot {
         now.saturating_sub(self.price_updated_at) <= max_age_secs as i64
     }
 }
+
+/// 시연용 모의 토큰 faucet. PDA `["faucet", vault, mint]`.
+///
+/// 이 PDA가 모의 토큰 mint의 발행 권한을 가진다. 실제 자산은 발행 권한이 발행자에게 있으므로
+/// faucet을 열 수 없다(`open_faucet`이 거절한다). 금고 회계(장부 수량, NAV, 지분)와는
+/// 관계가 없다.
+#[account]
+#[derive(InitSpace)]
+pub struct Faucet {
+    /// faucet을 연 금고.
+    pub vault: Pubkey,
+    /// 발행할 모의 토큰 mint. 그 금고에 등록된 자산이다.
+    pub mint: Pubkey,
+    /// 지갑 하나가 한 번 받는 수량(자산 최소 단위).
+    pub amount_per_claim: u64,
+    /// faucet PDA bump.
+    pub bump: u8,
+}
+
+/// faucet 수령 기록. PDA `["faucet_claim", faucet, user]`. 계정이 있으면 이미 받은 지갑이다.
+#[account]
+#[derive(InitSpace)]
+pub struct FaucetClaim {
+    /// 받은 시각(Unix 초).
+    pub claimed_at: i64,
+}

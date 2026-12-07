@@ -3,6 +3,7 @@
 
 import { AnchorProvider, BN, Program } from "@anchor-lang/core";
 import {
+  AuthorityType,
   ExtensionType,
   LENGTH_SIZE,
   MINT_SIZE,
@@ -14,6 +15,7 @@ import {
   createInitializeMint2Instruction,
   createInitializeMintInstruction,
   createMintToInstruction,
+  createSetAuthorityInstruction,
   getAssociatedTokenAddressSync,
   getMintLen,
   getTokenMetadata,
@@ -35,7 +37,16 @@ import {
 } from "@solana/web3.js";
 import idlJson from "../idl/staple_vault.json";
 import type { StapleVault } from "../idl/staple_vault";
-import { PRICE_DECIMALS, Slot, VaultState, parseUnits, reservePda, vaultPda } from "./staple";
+import {
+  PRICE_DECIMALS,
+  Slot,
+  VaultState,
+  faucetClaimPda,
+  faucetPda,
+  parseUnits,
+  reservePda,
+  vaultPda,
+} from "./staple";
 
 /** Anchor가 서명에 쓰는 지갑 모양. wallet-adapter의 useAnchorWallet()과 같다. */
 export type SignerWallet = {
@@ -230,7 +241,43 @@ export async function fetchHoldings(
   };
 }
 
-// ------------------------------------------------------------------ 로컬 시연 준비
+export type FaucetState = {
+  /** faucet PDA. 열려 있으면 이 주소가 모의 토큰 mint의 발행 권한을 가진다. */
+  address: PublicKey;
+  open: boolean;
+  /** 한 번 받는 수량(자산 최소 단위). 열리지 않았으면 0. */
+  amountPerClaim: bigint;
+  /** 지갑이 이미 받았는지. 지갑이 없으면 null. */
+  claimed: boolean | null;
+};
+
+/** 자산 mint 순서대로 faucet 상태와(지갑이 있으면) 받았는지. */
+export async function fetchFaucets(
+  program: StapleProgram,
+  vault: PublicKey,
+  mints: PublicKey[],
+  owner: PublicKey | null,
+): Promise<FaucetState[]> {
+  if (mints.length === 0) return [];
+  const connection = program.provider.connection;
+  const faucets = mints.map((mint) => faucetPda(program.programId, vault, mint));
+  const claims = owner ? faucets.map((faucet) => faucetClaimPda(program.programId, faucet, owner)) : [];
+  const [states, claimInfos] = await Promise.all([
+    program.account.faucet.fetchMultiple(faucets, "confirmed"),
+    claims.length ? connection.getMultipleAccountsInfo(claims, "confirmed") : Promise.resolve([]),
+  ]);
+  return faucets.map((address, index) => {
+    const state = states[index];
+    return {
+      address,
+      open: Boolean(state),
+      amountPerClaim: state ? big(state.amountPerClaim) : 0n,
+      claimed: owner ? Boolean(claimInfos[index]) : null,
+    };
+  });
+}
+
+// ------------------------------------------------------------------ 시연 준비
 
 export async function airdrop(connection: Connection, to: PublicKey, sol: number): Promise<string> {
   const signature = await connection.requestAirdrop(to, sol * LAMPORTS_PER_SOL);
@@ -248,7 +295,7 @@ export type MockAsset = {
   cap: string;
   maxWeightBps: number;
   isRwa: boolean;
-  /** "모의 토큰 받기"로 한 번에 주는 수량. */
+  /** faucet이 지갑 하나에 한 번 주는 수량. */
   grant: string;
 };
 
@@ -278,14 +325,29 @@ export const DEMO_ASSETS: MockAsset[] = [
   },
 ];
 
+export type MockMintOptions = {
+  /** 발행 권한을 넘길 faucet의 프로그램과 금고. 금고가 아직 없어도 주소는 정해져 있다. */
+  faucet: { programId: PublicKey; vault: PublicKey };
+  /** 권한을 넘기기 전에 먼저 발행해 둘 수량(금고 시드 예치용). */
+  seed?: { owner: PublicKey; amount: bigint };
+};
+
 /**
- * 모의 자산 mint를 만든다. 발행 권한과 수수료는 `issuer`(브라우저의 시연용 발행 키)가 진다.
+ * 모의 자산 mint를 만들고 발행 권한을 faucet PDA로 넘긴다. 트랜잭션 하나다.
+ * 만드는 동안만 `payer`가 발행 권한을 쥔다(Token-2022 메타데이터 초기화에 발행 권한 서명이
+ * 필요하다). 넘긴 뒤에는 프로그램의 `claim_faucet`으로만 발행된다.
  * Token-2022 자산은 이름과 기호를 온체인 메타데이터에 넣는다.
  */
-export async function createMockMint(connection: Connection, issuer: Keypair, asset: MockAsset): Promise<PublicKey> {
+export async function createMockMint(
+  connection: Connection,
+  payer: Keypair,
+  asset: MockAsset,
+  options: MockMintOptions,
+): Promise<PublicKey> {
   const mint = Keypair.generate();
+  const programId = asset.programId;
   const transaction = new Transaction();
-  if (asset.programId.equals(TOKEN_2022_PROGRAM_ID)) {
+  if (programId.equals(TOKEN_2022_PROGRAM_ID)) {
     const metadata = {
       mint: mint.publicKey,
       name: asset.name,
@@ -298,29 +360,29 @@ export async function createMockMint(connection: Connection, issuer: Keypair, as
     const lamports = await connection.getMinimumBalanceForRentExemption(mintSpace + metadataSpace);
     transaction.add(
       SystemProgram.createAccount({
-        fromPubkey: issuer.publicKey,
+        fromPubkey: payer.publicKey,
         newAccountPubkey: mint.publicKey,
         space: mintSpace,
         lamports,
-        programId: TOKEN_2022_PROGRAM_ID,
+        programId,
       }),
-      createInitializeMetadataPointerInstruction(mint.publicKey, issuer.publicKey, mint.publicKey, TOKEN_2022_PROGRAM_ID),
-      createInitializeMintInstruction(mint.publicKey, asset.decimals, issuer.publicKey, null, TOKEN_2022_PROGRAM_ID),
+      createInitializeMetadataPointerInstruction(mint.publicKey, payer.publicKey, mint.publicKey, programId),
+      createInitializeMintInstruction(mint.publicKey, asset.decimals, payer.publicKey, null, programId),
       createInitializeInstruction({
-        programId: TOKEN_2022_PROGRAM_ID,
+        programId,
         metadata: mint.publicKey,
-        updateAuthority: issuer.publicKey,
+        updateAuthority: payer.publicKey,
         mint: mint.publicKey,
-        mintAuthority: issuer.publicKey,
+        mintAuthority: payer.publicKey,
         name: metadata.name,
         symbol: metadata.symbol,
         uri: metadata.uri,
       }),
       ...metadata.additionalMetadata.map(([field, value]) =>
         createUpdateFieldInstruction({
-          programId: TOKEN_2022_PROGRAM_ID,
+          programId,
           metadata: mint.publicKey,
-          updateAuthority: issuer.publicKey,
+          updateAuthority: payer.publicKey,
           field,
           value,
         }),
@@ -330,33 +392,28 @@ export async function createMockMint(connection: Connection, issuer: Keypair, as
     const lamports = await connection.getMinimumBalanceForRentExemption(MINT_SIZE);
     transaction.add(
       SystemProgram.createAccount({
-        fromPubkey: issuer.publicKey,
+        fromPubkey: payer.publicKey,
         newAccountPubkey: mint.publicKey,
         space: MINT_SIZE,
         lamports,
-        programId: TOKEN_PROGRAM_ID,
+        programId,
       }),
-      createInitializeMint2Instruction(mint.publicKey, asset.decimals, issuer.publicKey, null, TOKEN_PROGRAM_ID),
+      createInitializeMint2Instruction(mint.publicKey, asset.decimals, payer.publicKey, null, programId),
     );
   }
-  await sendAndConfirmTransaction(connection, transaction, [issuer, mint], { commitment: "confirmed" });
-  return mint.publicKey;
-}
-
-/** 발행 키로 모의 토큰을 `owner`에게 발행한다. 받는 계정이 없으면 발행 키가 만들어 준다. */
-export async function mintMock(
-  connection: Connection,
-  issuer: Keypair,
-  mint: MintInfo,
-  owner: PublicKey,
-  amount: bigint,
-): Promise<string> {
-  const ata = getAssociatedTokenAddressSync(mint.mint, owner, true, mint.programId);
-  const transaction = new Transaction().add(
-    createAssociatedTokenAccountIdempotentInstruction(issuer.publicKey, ata, owner, mint.mint, mint.programId),
-    createMintToInstruction(mint.mint, ata, issuer.publicKey, amount, [], mint.programId),
+  if (options.seed) {
+    const ata = getAssociatedTokenAddressSync(mint.publicKey, options.seed.owner, true, programId);
+    transaction.add(
+      createAssociatedTokenAccountIdempotentInstruction(payer.publicKey, ata, options.seed.owner, mint.publicKey, programId),
+      createMintToInstruction(mint.publicKey, ata, payer.publicKey, options.seed.amount, [], programId),
+    );
+  }
+  const faucet = faucetPda(options.faucet.programId, options.faucet.vault, mint.publicKey);
+  transaction.add(
+    createSetAuthorityInstruction(mint.publicKey, payer.publicKey, AuthorityType.MintTokens, faucet, [], programId),
   );
-  return sendAndConfirmTransaction(connection, transaction, [issuer], { commitment: "confirmed" });
+  await sendAndConfirmTransaction(connection, transaction, [payer, mint], { commitment: "confirmed" });
+  return mint.publicKey;
 }
 
 export type RegisterInput = {
@@ -367,6 +424,8 @@ export type RegisterInput = {
   cap: string;
   maxWeightBps: number;
   isRwa: boolean;
+  /** 있으면 등록과 같은 트랜잭션에서 faucet을 연다(지갑 하나가 한 번 받는 수량, 소수점 적용 전). */
+  faucetGrant?: string;
 };
 
 function registerBuilder(program: StapleProgram, admin: PublicKey, vault: PublicKey, input: RegisterInput) {
@@ -387,7 +446,26 @@ function registerBuilder(program: StapleProgram, admin: PublicKey, vault: Public
     });
 }
 
-/** 금고를 만들고 자산을 등록한다. 서명은 관리자(연결한 지갑) 한 번이다. */
+function openFaucetBuilder(program: StapleProgram, admin: PublicKey, vault: PublicKey, input: RegisterInput) {
+  return program.methods
+    .openFaucet(bn(parseUnits(input.faucetGrant ?? "0", input.decimals)))
+    .accountsPartial({
+      admin,
+      vault,
+      assetMint: input.mint,
+      faucet: faucetPda(program.programId, vault, input.mint),
+      tokenProgram: input.programId,
+    });
+}
+
+/** 등록 명령과(faucetGrant가 있으면) faucet 열기 명령. */
+async function registerInstructions(program: StapleProgram, admin: PublicKey, vault: PublicKey, input: RegisterInput) {
+  const list = [await registerBuilder(program, admin, vault, input).instruction()];
+  if (input.faucetGrant) list.push(await openFaucetBuilder(program, admin, vault, input).instruction());
+  return list;
+}
+
+/** 금고를 만들고 자산을 등록하고 faucet을 연다. 서명은 관리자(연결한 지갑) 한 번이다. */
 export async function initializeVault(
   program: StapleProgram,
   maxPriceAgeSecs: number,
@@ -395,13 +473,11 @@ export async function initializeVault(
 ): Promise<string> {
   const admin = program.provider.publicKey!;
   const vault = vaultPda(program.programId, admin);
-  const registers = await Promise.all(
-    assets.map((input) => registerBuilder(program, admin, vault, input).instruction()),
-  );
+  const rest = (await Promise.all(assets.map((input) => registerInstructions(program, admin, vault, input)))).flat();
   return program.methods
     .initializeVault(maxPriceAgeSecs)
     .accountsPartial({ admin })
-    .postInstructions(registers)
+    .postInstructions(rest)
     .rpc();
 }
 
@@ -504,6 +580,45 @@ export async function setAssetConfig(
     .rpc();
 }
 
+/** 자산을 등록한다. faucetGrant가 있으면 같은 트랜잭션에서 faucet도 연다. */
 export async function registerAsset(program: StapleProgram, vault: VaultState, input: RegisterInput) {
-  return registerBuilder(program, program.provider.publicKey!, vault.address, input).rpc();
+  const admin = program.provider.publicKey!;
+  const transaction = new Transaction().add(...(await registerInstructions(program, admin, vault.address, input)));
+  return program.provider.sendAndConfirm!(transaction);
+}
+
+// ------------------------------------------------------------------ faucet
+
+/**
+ * 열려 있고 아직 받지 않은 faucet에서 모의 토큰을 받는다. 자산이 여럿이어도 서명은 한 번이다.
+ * 받는 토큰 계정(ATA)이 없으면 같은 트랜잭션 앞에서 만든다.
+ */
+export async function claimFaucets(
+  program: StapleProgram,
+  mints: MintInfo[],
+  faucets: FaucetState[],
+): Promise<string> {
+  const user = program.provider.publicKey!;
+  const transaction = new Transaction();
+  for (const [index, info] of mints.entries()) {
+    const faucet = faucets[index];
+    if (!faucet?.open || faucet.claimed) continue;
+    const ata = getAssociatedTokenAddressSync(info.mint, user, true, info.programId);
+    transaction.add(
+      createAssociatedTokenAccountIdempotentInstruction(user, ata, user, info.mint, info.programId),
+      await program.methods
+        .claimFaucet()
+        .accountsPartial({
+          user,
+          faucet: faucet.address,
+          mint: info.mint,
+          claim: faucetClaimPda(program.programId, faucet.address, user),
+          userToken: ata,
+          tokenProgram: info.programId,
+        })
+        .instruction(),
+    );
+  }
+  if (transaction.instructions.length === 0) throw new Error("받을 수 있는 faucet이 없다");
+  return program.provider.sendAndConfirm!(transaction);
 }

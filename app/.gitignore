@@ -4,3 +4,4 @@ dist
 .hallmark
 *.local
 *.tsbuildinfo
+.devnet

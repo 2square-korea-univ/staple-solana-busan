@@ -4,7 +4,7 @@ import { createRoot } from "react-dom/client";
 import { ConnectionProvider, WalletProvider } from "@solana/wallet-adapter-react";
 import { PhantomWalletAdapter } from "@solana/wallet-adapter-phantom";
 import { SolflareWalletAdapter } from "@solana/wallet-adapter-solflare";
-import { RPC_URL } from "../lib/config";
+import { IS_LOCAL, RPC_URL } from "../lib/config";
 import { App } from "./App";
 import { DemoWalletAdapter } from "./demoWallet";
 import "./app.css";
@@ -12,7 +12,12 @@ import "./app.css";
 const demo = new DemoWalletAdapter();
 
 function Root() {
-  const wallets = useMemo(() => [demo, new PhantomWalletAdapter(), new SolflareWalletAdapter()], []);
+  // 데모 지갑은 로컬 validator 전용이다. devnet에서는 수수료 SOL을 줄 곳이 없으므로 빼고,
+  // 지갑 없이 읽기 전용으로 보거나 Phantom, Solflare를 쓴다.
+  const wallets = useMemo(
+    () => [...(IS_LOCAL ? [demo] : []), new PhantomWalletAdapter(), new SolflareWalletAdapter()],
+    [],
+  );
   return (
     <ConnectionProvider endpoint={RPC_URL} config={{ commitment: "confirmed" }}>
       <WalletProvider wallets={wallets} autoConnect onError={(error) => console.warn("wallet", error)}>

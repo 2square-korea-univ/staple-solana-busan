@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent, type KeyboardEvent } from "react";
-import type { PublicKey } from "@solana/web3.js";
+import { LAMPORTS_PER_SOL, type PublicKey } from "@solana/web3.js";
 import { IS_LOCAL } from "../lib/config";
 import {
   PRICE_DECIMALS,
@@ -16,6 +16,7 @@ import {
   weightAfterDeposit,
 } from "../lib/staple";
 import {
+  airdrop,
   createMockMint,
   deposit,
   fetchHoldings,
@@ -462,9 +463,15 @@ function AddMockAsset({
         isRwa: rwa,
         grant: "1000",
       };
-      const mint = await createMockMint(program.provider.connection, issuer, asset);
+      const connection = program.provider.connection;
+      if ((await connection.getBalance(issuer.publicKey)) < 0.1 * LAMPORTS_PER_SOL) {
+        await airdrop(connection, issuer.publicKey, 2);
+      }
+      const mint = await createMockMint(connection, issuer, asset, {
+        faucet: { programId: program.programId, vault: view.vault.address },
+      });
       rememberLabel(mint, name);
-      return registerAsset(program, view.vault, { ...asset, mint });
+      return registerAsset(program, view.vault, { ...asset, mint, faucetGrant: asset.grant });
     });
     onDone(entry);
     if (entry.status === "done") setSymbol("");
@@ -473,7 +480,7 @@ function AddMockAsset({
   return (
     <form className="subform" onSubmit={submit} noValidate>
       <h2 className="subform__title">모의 자산 등록</h2>
-      <p className="hint">시연용 발행 키로 새 토큰을 만들고 이 금고에 등록한다. 슬롯은 8개까지다.</p>
+      <p className="hint">새 모의 토큰을 만들어 이 금고에 등록하고 faucet을 연다(지갑마다 1,000개). 슬롯은 8개까지다.</p>
       <div className="field-pair">
         <div className="field">
           <label htmlFor="new-symbol">기호</label>

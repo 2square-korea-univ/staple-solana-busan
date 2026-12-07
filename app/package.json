@@ -6,11 +6,15 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "build:devnet": "tsc -b && vite build --mode devnet",
     "preview": "vite preview",
     "typecheck": "tsc -b",
     "localnet": "bash scripts/localnet.sh",
     "sync-idl": "node scripts/sync-idl.mjs",
-    "e2e": "tsx scripts/e2e-localnet.ts"
+    "e2e": "tsx scripts/e2e-localnet.ts",
+    "devnet:deploy": "bash scripts/devnet-deploy.sh",
+    "devnet:init": "tsx scripts/devnet-init.ts",
+    "devnet:smoke": "tsx scripts/devnet-smoke.ts"
   },
   "dependencies": {
     "@anchor-lang/core": "1.2.2",

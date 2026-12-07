@@ -11,21 +11,31 @@ import { explainError } from "../src/lib/errors";
 import {
   DEMO_ASSETS,
   airdrop,
+  claimFaucets,
   createMockMint,
   deposit,
+  fetchFaucets,
   fetchHoldings,
   fetchMintInfos,
   fetchVault,
   initializeVault,
   keypairWallet,
   makeProgram,
-  mintMock,
   programDeployed,
   redeem,
   setPrice,
   simulateNav,
 } from "../src/lib/vault";
-import { SHARE_DECIMALS, expectedRedeem, expectedShares, assetValue, formatUnits, parseUnits } from "../src/lib/staple";
+import {
+  SHARE_DECIMALS,
+  assetValue,
+  expectedRedeem,
+  expectedShares,
+  faucetPda,
+  formatUnits,
+  parseUnits,
+  vaultPda,
+} from "../src/lib/staple";
 
 const RPC_URL = process.env.STPL_RPC_URL ?? "http://127.0.0.1:8899";
 const connection = new Connection(RPC_URL, "confirmed");
@@ -62,12 +72,19 @@ async function main() {
 
   for (const key of [operator, investorA, investorB, issuer]) await airdrop(connection, key.publicKey, 2);
 
+  const vaultAddress = vaultPda(asOperator.programId, operator.publicKey);
   const mints: PublicKey[] = [];
-  for (const asset of DEMO_ASSETS) mints.push(await createMockMint(connection, issuer, asset));
+  for (const asset of DEMO_ASSETS) {
+    mints.push(
+      await createMockMint(connection, issuer, asset, {
+        faucet: { programId: asOperator.programId, vault: vaultAddress },
+      }),
+    );
+  }
   const signature = await initializeVault(
     asOperator,
     3600,
-    DEMO_ASSETS.map((asset, index) => ({ ...asset, mint: mints[index] })),
+    DEMO_ASSETS.map((asset, index) => ({ ...asset, mint: mints[index], faucetGrant: asset.grant })),
   );
   console.log(`      금고 생성 tx ${signature}`);
 
@@ -75,10 +92,26 @@ async function main() {
   const infos = await fetchMintInfos(connection, vault.assets.map((slot) => slot.mint));
   check("등록 자산 수", String(vault.assets.length), "2");
   check("BPLR 온체인 기호", infos[1].symbol ?? "", "BPLR");
-  check("발행 권한 = 발행 키", String(infos[0].mintAuthority?.equals(issuer.publicKey)), "true");
+  check(
+    "발행 권한 = faucet PDA",
+    String(infos.every((info) => info.mintAuthority?.equals(faucetPda(asOperator.programId, vaultAddress, info.mint)))),
+    "true",
+  );
 
-  await mintMock(connection, issuer, infos[0], investorA.publicKey, parseUnits("1000", 6));
-  await mintMock(connection, issuer, infos[1], investorB.publicKey, parseUnits("100", 9));
+  // faucet: A와 B가 서명 한 번으로 두 자산을 받는다. 두 번째는 거절된다.
+  await claimFaucets(asA, infos, await fetchFaucets(asA, vaultAddress, mints, investorA.publicKey));
+  await claimFaucets(asB, infos, await fetchFaucets(asB, vaultAddress, mints, investorB.publicKey));
+  const grantedA = await fetchHoldings(connection, investorA.publicKey, infos, null);
+  check("faucet A mUSDC", formatUnits(grantedA.assets[0], 6), "1000.000000");
+  check("faucet A BPLR", formatUnits(grantedA.assets[1], 9), "100.000000000");
+  const faucetsA = await fetchFaucets(asA, vaultAddress, mints, investorA.publicKey);
+  check("faucet A 받음 표시", faucetsA.map((f) => String(f.claimed)).join(","), "true,true");
+  try {
+    await claimFaucets(asA, infos, faucetsA.map((f) => ({ ...f, claimed: false })));
+    check("faucet A 두 번째", "통과", "거절");
+  } catch (error) {
+    check("faucet A 두 번째", explainError(error).title, "이미 받음");
+  }
 
   // 투자자 A: 1,000 mUSDC
   const valueA = assetValue(parseUnits("1000", 6), vault.assets[0].price, 6);
@@ -108,12 +141,12 @@ async function main() {
   check("가격 갱신 뒤 NAV", formatUnits(nav.navUsd, 6), "1615.000000");
   check("STAPLE 1개 가격", formatUnits(nav.sharePriceUsd, 6), "1.009375");
 
-  const usdcBefore = holdingsA.assets[0];
+  const [usdcBefore, bplrBefore] = holdingsA.assets;
   const payout = expectedRedeem(vault, parseUnits("500", SHARE_DECIMALS));
   await redeem(asA, vault, infos, parseUnits("500", SHARE_DECIMALS), payout);
   holdingsA = await fetchHoldings(connection, investorA.publicKey, infos, vault.shareMint);
   check("A 상환 mUSDC", formatUnits(holdingsA.assets[0] - usdcBefore, 6), "312.500000");
-  check("A 상환 BPLR", formatUnits(holdingsA.assets[1], 9), "18.750000000");
+  check("A 상환 BPLR", formatUnits(holdingsA.assets[1] - bplrBefore, 9), "18.750000000");
   vault = (await fetchVault(asOperator, operator.publicKey))!;
   check("상환 뒤 NAV", formatUnits((await simulateNav(asOperator, vault)).navUsd, 6), "1110.312500");
 

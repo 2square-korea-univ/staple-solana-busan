@@ -23,7 +23,11 @@ function appRoute(): Plugin {
   };
 }
 
+// 하위 경로에 올릴 때(GitHub Pages: /<저장소 이름>/) STPL_BASE로 준다. 기본은 루트.
+const base = process.env.STPL_BASE ?? "/";
+
 export default defineConfig({
+  base,
   plugins: [react(), appRoute()],
   define: { global: "globalThis" },
   server: { port: 5173, strictPort: true },

@@ -8,6 +8,8 @@
 //! 2. 사용자가 자산을 예치하면 가치만큼 STAPLE을 받는다(`deposit`).
 //! 3. 사용자가 STAPLE을 태우면 금고의 모든 자산을 지분 비율대로 받는다(`redeem`).
 //! 4. 누구나 NAV를 조회한다(`nav`).
+//! 5. 시연용: 관리자가 모의 토큰 faucet을 열고(`open_faucet`), 누구나 지갑당 한 번 받는다
+//!    (`claim_faucet`). 금고 회계와는 관계가 없다.
 //!
 //! 단위
 //! - 가격: 토큰 1개의 USD 값 × 10^8
@@ -45,7 +47,7 @@ use constants::*;
 use error::VaultError;
 use events::*;
 use math::Rounding;
-use state::{AssetSlot, Vault};
+use state::{AssetSlot, Faucet, FaucetClaim, Vault};
 
 declare_id!("B9Gvy3YbEPSicL6cxuWYXsJEjrqWde3VLLHQ8Byr7kc7");
 
@@ -446,6 +448,64 @@ pub mod staple_vault {
         Ok(())
     }
 
+    /// 시연용 모의 토큰 faucet을 연다. 관리자만 부른다.
+    ///
+    /// - `amount_per_claim`: 지갑 하나가 한 번 받는 수량(자산 최소 단위). 0은 거절한다.
+    ///
+    /// 금고에 등록된 자산이고 그 mint의 발행 권한이 이 faucet PDA일 때만 연다. 실제 자산은
+    /// 발행 권한이 발행자에게 있으므로 열리지 않는다. devnet 시연에서 심사위원이 배포 키 없이
+    /// 모의 토큰을 받게 하려고 둔 명령이고, 장부 수량과 NAV와 지분은 건드리지 않는다.
+    /// faucet은 자산마다 한 번만 열고, 수량은 바꿀 수 없다.
+    pub fn open_faucet(ctx: Context<OpenFaucet>, amount_per_claim: u64) -> Result<()> {
+        require!(amount_per_claim > 0, VaultError::ZeroAmount);
+
+        let vault_key = ctx.accounts.vault.key();
+        let mint_key = ctx.accounts.asset_mint.key();
+        ctx.accounts.vault.slot_index(&mint_key)?;
+        let authority: Option<Pubkey> = ctx.accounts.asset_mint.mint_authority.into();
+        require!(
+            authority == Some(ctx.accounts.faucet.key()),
+            VaultError::FaucetNotMintAuthority
+        );
+
+        let faucet = &mut ctx.accounts.faucet;
+        faucet.vault = vault_key;
+        faucet.mint = mint_key;
+        faucet.amount_per_claim = amount_per_claim;
+        faucet.bump = ctx.bumps.faucet;
+        Ok(())
+    }
+
+    /// faucet에서 모의 토큰을 받는다. 누구나 부르고, 지갑 하나가 faucet 하나에서 한 번만 받는다.
+    ///
+    /// 수령 기록 PDA를 만들어 두 번째 호출을 막는다. 이미 있으면 계정 생성이 실패한다.
+    /// 받는 토큰 계정은 호출자 소유여야 한다. 기록 계정의 임대료와 수수료는 호출자가 낸다.
+    /// 지갑을 새로 만들면 다시 받을 수 있다. 값이 없는 모의 토큰이라 그것까지 막지는 않는다.
+    pub fn claim_faucet(ctx: Context<ClaimFaucet>) -> Result<()> {
+        ctx.accounts.claim.claimed_at = Clock::get()?.unix_timestamp;
+
+        let faucet = &ctx.accounts.faucet;
+        let signer_seeds: &[&[u8]] = &[
+            FAUCET_SEED,
+            faucet.vault.as_ref(),
+            faucet.mint.as_ref(),
+            &[faucet.bump],
+        ];
+        token_interface::mint_to(
+            CpiContext::new_with_signer(
+                ctx.accounts.token_program.key(),
+                MintTo {
+                    mint: ctx.accounts.mint.to_account_info(),
+                    to: ctx.accounts.user_token.to_account_info(),
+                    authority: faucet.to_account_info(),
+                },
+                &[signer_seeds],
+            ),
+            faucet.amount_per_claim,
+        )?;
+        Ok(())
+    }
+
     /// NAV를 계산해 돌려준다. 상태를 바꾸지 않으므로 시뮬레이션으로 부르면 된다.
     ///
     /// 장부 수량 × 저장된 가격의 합이고 내림한다. 가격이 유효 시간을 넘겼어도 계산은
@@ -610,4 +670,59 @@ pub struct Redeem<'info> {
 pub struct ViewNav<'info> {
     #[account(seeds = [VAULT_SEED, vault.admin.as_ref()], bump = vault.bump)]
     pub vault: Box<Account<'info, Vault>>,
+}
+
+#[derive(Accounts)]
+pub struct OpenFaucet<'info> {
+    #[account(mut)]
+    pub admin: Signer<'info>,
+    #[account(
+        seeds = [VAULT_SEED, vault.admin.as_ref()],
+        bump = vault.bump,
+        has_one = admin @ VaultError::Unauthorized
+    )]
+    pub vault: Box<Account<'info, Vault>>,
+    #[account(mint::token_program = token_program)]
+    pub asset_mint: Box<InterfaceAccount<'info, Mint>>,
+    #[account(
+        init,
+        payer = admin,
+        space = 8 + Faucet::INIT_SPACE,
+        seeds = [FAUCET_SEED, vault.key().as_ref(), asset_mint.key().as_ref()],
+        bump
+    )]
+    pub faucet: Box<Account<'info, Faucet>>,
+    pub token_program: Interface<'info, TokenInterface>,
+    pub system_program: Program<'info, System>,
+}
+
+#[derive(Accounts)]
+pub struct ClaimFaucet<'info> {
+    #[account(mut)]
+    pub user: Signer<'info>,
+    #[account(
+        seeds = [FAUCET_SEED, faucet.vault.as_ref(), faucet.mint.as_ref()],
+        bump = faucet.bump,
+        has_one = mint
+    )]
+    pub faucet: Box<Account<'info, Faucet>>,
+    #[account(mut, mint::token_program = token_program)]
+    pub mint: Box<InterfaceAccount<'info, Mint>>,
+    #[account(
+        init,
+        payer = user,
+        space = 8 + FaucetClaim::INIT_SPACE,
+        seeds = [FAUCET_CLAIM_SEED, faucet.key().as_ref(), user.key().as_ref()],
+        bump
+    )]
+    pub claim: Box<Account<'info, FaucetClaim>>,
+    #[account(
+        mut,
+        token::mint = mint,
+        token::authority = user,
+        token::token_program = token_program
+    )]
+    pub user_token: Box<InterfaceAccount<'info, TokenAccount>>,
+    pub token_program: Interface<'info, TokenInterface>,
+    pub system_program: Program<'info, System>,
 }

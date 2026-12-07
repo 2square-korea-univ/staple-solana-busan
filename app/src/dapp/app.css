@@ -70,6 +70,7 @@ h1, h2, h3, p, li, td, th, dd, dt, label, legend { word-break: keep-all; }
 .demo-tools__inner { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm) var(--space-lg); padding-block: var(--space-sm); }
 .demo-tools__label { font-size: var(--text-sm); color: var(--color-muted); }
 .demo-tools__buttons { display: flex; flex-wrap: wrap; gap: var(--space-xs); }
+.demo-tools__note { max-width: 68ch; font-size: var(--text-sm); color: var(--color-ink-2); }
 .demo-tools__wallets { display: flex; align-items: center; gap: var(--space-xs); margin-left: auto; font-size: var(--text-sm); color: var(--color-muted); }
 .select { min-height: 32px; padding: 0 var(--space-sm); border: var(--rule-hair) solid var(--color-rule-2); border-radius: 6px; background: var(--color-paper); color: var(--color-ink); font-size: var(--text-sm); font-family: var(--font-outlier); }
 .select:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }

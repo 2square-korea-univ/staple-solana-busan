@@ -4,11 +4,13 @@ import { DEFAULT_VAULT_ADMIN, PROGRAM_ID } from "../lib/config";
 import { explainError, type Explained } from "../lib/errors";
 import type { VaultState } from "../lib/staple";
 import {
+  fetchFaucets,
   fetchHoldings,
   fetchMintInfos,
   fetchVault,
   programDeployed,
   simulateNav,
+  type FaucetState,
   type Holdings,
   type MintInfo,
   type NavView,
@@ -172,6 +174,49 @@ export function useHoldings(
   }, [connection, ownerKey, mintKey, shareKey, refreshKey]);
 
   return holdings;
+}
+
+/** 자산 순서대로 faucet이 열렸는지, 연결한 지갑이 이미 받았는지. */
+export function useFaucets(
+  program: StapleProgram,
+  vault: PublicKey | null,
+  mints: MintInfo[],
+  owner: PublicKey | null,
+  refreshKey: number,
+) {
+  const [faucets, setFaucets] = useState<FaucetState[] | null>(null);
+  const vaultKey = vault?.toBase58() ?? null;
+  const ownerKey = owner?.toBase58() ?? null;
+  const mintKey = mints.map((info) => info.mint.toBase58()).join(",");
+
+  useEffect(() => {
+    if (!vaultKey || !mintKey) {
+      setFaucets(null);
+      return;
+    }
+    let alive = true;
+    const load = async () => {
+      try {
+        const next = await fetchFaucets(
+          program,
+          new PublicKey(vaultKey),
+          mintKey.split(",").map((key) => new PublicKey(key)),
+          ownerKey ? new PublicKey(ownerKey) : null,
+        );
+        if (alive) setFaucets(next);
+      } catch {
+        // 다음 주기에 다시 읽는다.
+      }
+    };
+    load();
+    const timer = window.setInterval(load, POLL_MS);
+    return () => {
+      alive = false;
+      window.clearInterval(timer);
+    };
+  }, [program, vaultKey, ownerKey, mintKey, refreshKey]);
+
+  return faucets;
 }
 
 export type ActivityEntry = {

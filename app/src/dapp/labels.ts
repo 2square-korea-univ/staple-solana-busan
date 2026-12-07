@@ -1,4 +1,5 @@
 import type { PublicKey } from "@solana/web3.js";
+import { KNOWN_SYMBOLS } from "../lib/config";
 import type { MintInfo } from "../lib/vault";
 import { readJson, writeJson } from "./storage";
 
@@ -11,9 +12,11 @@ export function rememberLabel(mint: PublicKey, symbol: string): void {
   writeJson("labels", labels);
 }
 
-/** 자산 이름: Token-2022 메타데이터 > 이 브라우저의 기록 > "자산 n". */
+/** 자산 이름: Token-2022 메타데이터 > 배포 기록 > 이 브라우저의 기록 > "자산 n". */
 export function labelFor(info: MintInfo | undefined, index: number): string {
   if (info?.symbol) return info.symbol;
+  const key = info?.mint.toBase58();
+  if (key && KNOWN_SYMBOLS[key]) return KNOWN_SYMBOLS[key];
   const labels = readJson<Labels>("labels", {});
-  return (info && labels[info.mint.toBase58()]) || `자산 ${index + 1}`;
+  return (key && labels[key]) || `자산 ${index + 1}`;
 }

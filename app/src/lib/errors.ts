@@ -42,6 +42,10 @@ const PROGRAM_ERRORS: Record<string, [string, string]> = {
   SlotAccountMismatch: ["계정 불일치", "보낸 계정이 등록된 슬롯과 다르다. 앱의 버그다."],
   InvalidMinAmounts: ["하한 목록 오류", "자산별 최소 수량 목록의 길이가 슬롯 수와 다르다. 앱의 버그다."],
   MathOverflow: ["계산 범위 초과", "수량이 너무 커서 계산할 수 없다."],
+  FaucetNotMintAuthority: [
+    "faucet을 열 수 없는 자산",
+    "이 자산의 발행 권한이 faucet PDA가 아니다. 발행자가 따로 있는 실제 자산에는 faucet을 열 수 없다.",
+  ],
 };
 
 function logsOf(error: unknown): string[] | undefined {
@@ -86,9 +90,13 @@ export function explainError(error: unknown): Explained {
   if (/no record of a prior credit|insufficient lamports|InsufficientFundsForRent|insufficient funds for rent/i.test(all)) {
     return {
       title: "SOL 부족",
-      detail: "수수료나 계정 임대료를 낼 SOL이 없다. 로컬에서는 'SOL 받기'를 누른다.",
+      detail:
+        "수수료나 계정 임대료를 낼 SOL이 없다. 로컬에서는 'SOL 2개 받기'를 누르고, devnet에서는 faucet.solana.com에서 devnet SOL을 받는다.",
       logs,
     };
+  }
+  if (/faucet_claim|ClaimFaucet/i.test(all) && /already in use/i.test(all)) {
+    return { title: "이미 받음", detail: "이 지갑은 이 자산의 모의 토큰을 이미 받았다. faucet은 지갑마다 한 번이다.", logs };
   }
   if (/Program Tokenz|Program TokenkegQ|custom program error: 0x1\b|insufficient funds/i.test(all) && /insufficient funds|0x1\b/i.test(all)) {
     return { title: "잔액 부족", detail: "지갑에 든 토큰이 넣으려는 수량보다 적다.", logs };
@@ -96,7 +104,8 @@ export function explainError(error: unknown): Explained {
   if (/Failed to fetch|NetworkError|ECONNREFUSED|fetch failed/i.test(message)) {
     return {
       title: "RPC에 닿지 않음",
-      detail: "블록체인 노드에 연결하지 못했다. 로컬 validator가 켜져 있는지 확인한다(app/scripts/localnet.sh).",
+      detail:
+        "블록체인 노드에 연결하지 못했다. 로컬이면 validator가 켜져 있는지(app/scripts/localnet.sh), devnet이면 네트워크 연결을 확인한다.",
     };
   }
   if (/Blockhash not found|block height exceeded/i.test(all)) {

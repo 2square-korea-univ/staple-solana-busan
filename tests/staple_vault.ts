@@ -1,7 +1,7 @@
 // STAPLE 금고 통합 테스트. 로컬 validator에서 돈다(`anchor test`).
 //
 // 다루는 것: 예치, 상환, NAV, 권한, 반올림 경계, 한도, 가격 유효 시간,
-// Token-2022 자산(전송 수수료 포함), 슬롯 8개를 채운 금고의 상환.
+// Token-2022 자산(전송 수수료 포함), 슬롯 8개를 채운 금고의 상환, 시연용 모의 토큰 faucet.
 
 import * as anchor from "@anchor-lang/core";
 import { AnchorError, Program } from "@anchor-lang/core";
@@ -38,6 +38,8 @@ import {
   bn,
   expectedRedeem,
   expectedShares,
+  faucetClaimPda,
+  faucetPda,
   navOf,
   redeemAccounts,
   reservePda,
@@ -1127,6 +1129,140 @@ describe("staple_vault", () => {
         .accountsPartial({ vault: vault3 })
         .view();
       assert.isFalse(view.stale);
+    });
+  });
+
+  // ---------------------------------------------------------------- faucet
+
+  describe("faucet for demo tokens", () => {
+    const admin4 = Keypair.generate();
+    const frank = Keypair.generate();
+    const grace = Keypair.generate();
+    const vault4 = vaultPda(program.programId, admin4.publicKey);
+    let toy: Asset; // 발행 권한 = faucet PDA, SPL Token
+    let toy22: Asset; // 발행 권한 = faucet PDA, Token-2022
+    let issued: Asset; // 발행 권한 = 발행자 키 (실제 자산과 같은 모양)
+    let unlisted: Asset; // 발행 권한 = faucet PDA, 금고에 등록하지 않음
+
+    const faucetOf = (asset: Asset) =>
+      faucetPda(program.programId, vault4, asset.mint);
+    const claimOf = (asset: Asset, user: PublicKey) =>
+      faucetClaimPda(program.programId, faucetOf(asset), user);
+
+    async function newFaucetAsset(
+      decimals: number,
+      programId = TOKEN_PROGRAM_ID
+    ): Promise<Asset> {
+      const mint = Keypair.generate();
+      await createMint(
+        connection,
+        admin,
+        faucetPda(program.programId, vault4, mint.publicKey),
+        null,
+        decimals,
+        mint,
+        undefined,
+        programId
+      );
+      return { mint: mint.publicKey, programId, decimals };
+    }
+
+    function openFaucet(signer: Keypair, asset: Asset, amount: bigint) {
+      return program.methods
+        .openFaucet(bn(amount))
+        .accountsPartial({
+          admin: signer.publicKey,
+          vault: vault4,
+          assetMint: asset.mint,
+          faucet: faucetOf(asset),
+          tokenProgram: asset.programId,
+        })
+        .signers([signer])
+        .rpc();
+    }
+
+    async function claim(user: Keypair, asset: Asset) {
+      await openAta(asset, user.publicKey);
+      return program.methods
+        .claimFaucet()
+        .accountsPartial({
+          user: user.publicKey,
+          faucet: faucetOf(asset),
+          mint: asset.mint,
+          claim: claimOf(asset, user.publicKey),
+          userToken: ataOf(asset, user.publicKey),
+          tokenProgram: asset.programId,
+        })
+        .signers([user])
+        .rpc();
+    }
+
+    before(async () => {
+      await fund(admin4, frank, grace);
+      await program.methods
+        .initializeVault(3600)
+        .accountsPartial({ admin: admin4.publicKey })
+        .signers([admin4])
+        .rpc();
+      toy = await newFaucetAsset(6);
+      toy22 = await newFaucetAsset(9, TOKEN_2022_PROGRAM_ID);
+      issued = await newAsset(6);
+      unlisted = await newFaucetAsset(6);
+      for (const asset of [toy, toy22, issued]) {
+        await registerAsset(admin4, vault4, asset, { price: USD });
+      }
+    });
+
+    it("rejects a signer who is not the admin", async () => {
+      await expectError(openFaucet(mallory, toy, 1_000_000n), "Unauthorized");
+    });
+
+    it("rejects a zero amount and an asset the vault does not hold", async () => {
+      await expectError(openFaucet(admin4, toy, 0n), "ZeroAmount");
+      await expectError(
+        openFaucet(admin4, unlisted, 1_000_000n),
+        "AssetNotRegistered"
+      );
+    });
+
+    it("refuses an asset whose mint authority is not the faucet", async () => {
+      await expectError(
+        openFaucet(admin4, issued, 1_000_000n),
+        "FaucetNotMintAuthority"
+      );
+    });
+
+    it("pays a fixed amount once per wallet and leaves the vault books alone", async () => {
+      await openFaucet(admin4, toy, 1_000_000_000n);
+      const before = await program.account.vault.fetch(vault4);
+
+      await claim(frank, toy);
+      assert.equal(await balanceOf(ataOf(toy, frank.publicKey)), 1_000_000_000n);
+      await expectFailure(claim(frank, toy));
+      assert.equal(await balanceOf(ataOf(toy, frank.publicKey)), 1_000_000_000n);
+      await claim(grace, toy);
+      assert.equal(await balanceOf(ataOf(toy, grace.publicKey)), 1_000_000_000n);
+
+      const record = await program.account.faucetClaim.fetch(
+        claimOf(toy, frank.publicKey)
+      );
+      assert.isAbove(record.claimedAt.toNumber(), 0);
+      const after = await program.account.vault.fetch(vault4);
+      assert.equal(big(after.totalShares), big(before.totalShares));
+      assert.deepEqual(
+        after.assets.map((slot) => big(slot.balance)),
+        before.assets.map((slot) => big(slot.balance))
+      );
+    });
+
+    it("works for a Token-2022 asset and opens only once per asset", async () => {
+      await openFaucet(admin4, toy22, 100_000_000_000n);
+      await claim(frank, toy22);
+      assert.equal(
+        await balanceOf(ataOf(toy22, frank.publicKey), TOKEN_2022_PROGRAM_ID),
+        100_000_000_000n
+      );
+      await expectFailure(openFaucet(admin4, toy22, 1n));
     });
   });
 });

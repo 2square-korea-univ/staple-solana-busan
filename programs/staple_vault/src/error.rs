@@ -46,4 +46,6 @@ pub enum VaultError {
     InvalidMinAmounts,
     #[msg("Arithmetic overflow")]
     MathOverflow,
+    #[msg("The faucet PDA must be the mint authority of the asset")]
+    FaucetNotMintAuthority,
 }
