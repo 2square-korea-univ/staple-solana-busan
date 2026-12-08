@@ -102,4 +102,6 @@ pub enum VaultError {
     UnitsExceedPosition,
     #[msg("Price move limit must be at most 10000 bps")]
     InvalidPriceGuard,
+    #[msg("Venue rate fell within this slot; sync the position and retry in a later slot")]
+    VenueRateFell,
 }

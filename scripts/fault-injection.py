@@ -277,17 +277,21 @@ FAULTS = [
          "    if new_rate <= old_rate {\n        return new_rate;\n    }\n",
          "    if old_rate == 0 || new_rate <= old_rate {\n        return new_rate;\n    }\n"),
     ]),
-    ("F40", "예치 가격에 거래 전 저장값을 하한으로 쓰지 않음(같은 트랜잭션 안의 교환비 하락으로 싸게 삼)", [
-        (f"{SRC}/venues.rs",
-         "        venue_rates.push(venue_rate.max(stored_before));\n",
-         "        venue_rates.push(venue_rate.max(vault.positions[index].rate));\n"),
+    ("F40", "예치에서 슬롯 시작 교환비 검사 제거(같은 슬롯 안의 교환비 하락으로 싸게 삼)", [
+        (f"{SRC}/lib.rs",
+         "        for (position, venue_rate) in vault.positions.iter().zip(venue_rates.iter()) {\n"
+         "            require_rate_not_fallen(position, *venue_rate)?;\n        }\n",
+         ""),
     ]),
-    ("F41", "in-kind 영수증 수에 상환 전 저장값을 하한으로 쓰지 않음(같은 트랜잭션 안의 교환비 하락으로 더 받음)", [
+    ("F41", "상환 leg에서 슬롯 시작 교환비 검사 제거(같은 슬롯 안의 교환비 하락으로 영수증을 더 받음)", [
         (f"{SRC}/redeem.rs",
-         "        let (total, supply) = math::upper_book(\n            snapshot.total_underlying,\n"
-         "            snapshot.total_units,\n            rates_before[index],\n        );\n",
-         "        let (total, supply) = (snapshot.total_underlying, snapshot.total_units);\n"
-         "        let _ = rates_before;\n"),
+         "    require_rate_not_fallen(position, venue_rate)?;\n    Ok(snapshot)\n",
+         "    let _ = (position, venue_rate);\n    Ok(snapshot)\n"),
+    ]),
+    ("F42", "슬롯 시작 교환비를 동기화마다 갱신(같은 트랜잭션의 동기화로 기준을 내림)", [
+        (f"{SRC}/venues.rs",
+         "    if position.rate_slot != slot {\n",
+         "    if position.rate_slot != slot || slot > 0 {\n"),
     ]),
 ]
 

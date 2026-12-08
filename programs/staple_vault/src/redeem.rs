@@ -16,11 +16,12 @@
 //! - 랜딩처 출금은 랜딩처 쪽으로 끝수를 버린다. 그 손실(장부 감소 − 받은 양)은 상환자 몫에서 뺀다.
 //!   장부 감소는 빼낸 영수증의 저장값 가치를 올림해 잰다. 내림 차이(`booked_drop`)로 재면 보유량의
 //!   유리수 값이 1단위 미만만큼 남은 보유자 쪽에서 빠질 수 있다.
-//! - in-kind 영수증 수는 max(랜딩처의 지금 장부 교환비, 이 상환 전에 저장돼 있던 교환비)로 세고
-//!   내림한다. 저장된 교환비는 상승 속도 상한 때문에 실제보다 낮을 수 있어 그 값만으로 세면
-//!   상환자가 남은 보유자 몫까지 가져가고, 지금 장부만으로 세면 같은 트랜잭션 안에서 랜딩처
-//!   교환비를 잠깐 낮춰 영수증을 더 받아 갈 수 있다. 몫에서는 그 교환비로 잰 영수증 가치와 장부
-//!   감소분 중 큰 쪽을 뺀다. 영수증 두 단위 가치 + 1에 못 미치는 끝수는 금고에 남는다.
+//! - in-kind 영수증 수는 랜딩처의 지금 장부 교환비로 세고 내림한다. 저장된 교환비는 상승 속도
+//!   상한 때문에 실제보다 낮을 수 있어 그 값으로 세면 상환자가 남은 보유자 몫까지 가져간다.
+//!   몫에서는 영수증의 랜딩처 가치와 장부 감소분 중 큰 쪽을 뺀다. 영수증 두 단위 가치 + 1에
+//!   못 미치는 끝수는 금고에 남는다.
+//! - leg는 랜딩처 교환비가 이 슬롯 시작 때 저장값보다 낮으면 거절한다(`VenueRateFell`). 같은 슬롯
+//!   안에서 교환비를 잠깐 낮춰 출금에 영수증을 더 태우게 하거나 in-kind로 더 받아 가지 못하게.
 //! - 마지막에 자산마다 H_after × 총지분_before >= H_before × 총지분_after를 검사한다.
 
 use anchor_lang::prelude::*;
@@ -31,8 +32,10 @@ use crate::constants::*;
 use crate::error::VaultError;
 use crate::events::*;
 use crate::math::{self, Rounding};
-use crate::state::Vault;
-use crate::venues::{check_venue_accounts, sync_all, venue_seed_parts, withdraw_to_reserve};
+use crate::state::{Position, Vault, VenueKind};
+use crate::venues::{
+    check_venue_accounts, require_rate_not_fallen, sync_all, venue_seed_parts, withdraw_to_reserve,
+};
 use crate::Redeem;
 
 /// 자산별 상환 진행 상태.
@@ -88,13 +91,6 @@ pub fn redeem_core<'info>(
         );
     }
 
-    let rates_before: Vec<u64> = ctx
-        .accounts
-        .vault
-        .positions
-        .iter()
-        .map(|position| position.rate)
-        .collect();
     sync_all(&mut ctx.accounts.vault, vault_key, venue_states, now)?;
 
     let total_shares = ctx.accounts.vault.total_shares;
@@ -127,7 +123,6 @@ pub fn redeem_core<'info>(
             slot_accounts,
             &token_program,
             &token_2022_program,
-            &rates_before,
             &mut state,
         )?;
     }
@@ -228,6 +223,19 @@ pub fn redeem_core<'info>(
 
 /// leg 하나: 그 포지션 자산의 버퍼 부족분을 랜딩처 출금으로, 그래도 모자라면 in-kind로 채운다.
 #[allow(clippy::too_many_arguments)]
+/// leg에서 쓸 랜딩처 장부를 다시 읽는다. 교환비가 이 슬롯 시작 때 저장값보다 낮으면 거절한다.
+fn leg_snapshot(
+    kind: VenueKind,
+    accounts: &VenueAccounts,
+    position: &Position,
+) -> Result<adapters::Snapshot> {
+    let snapshot = adapters::snapshot(kind, accounts.state)?;
+    let venue_rate = math::rate_from(snapshot.total_underlying, snapshot.total_units)
+        .ok_or(VaultError::MathOverflow)?;
+    require_rate_not_fallen(position, venue_rate)?;
+    Ok(snapshot)
+}
+
 fn settle_leg<'info>(
     vault: &mut Vault,
     vault_key: Pubkey,
@@ -236,7 +244,6 @@ fn settle_leg<'info>(
     slot_accounts: &[AccountInfo<'info>],
     token_program: &AccountInfo<'info>,
     token_2022_program: &AccountInfo<'info>,
-    rates_before: &[u64],
     state: &mut Owed,
 ) -> Result<()> {
     let index = vault
@@ -278,7 +285,7 @@ fn settle_leg<'info>(
     let shortfall = state.owed[asset].saturating_sub(vault.assets[asset].balance);
     if shortfall > 0 && vault.positions[index].units > 0 {
         // 앞선 leg가 같은 랜딩처를 바꿨을 수 있으므로 지금 값을 다시 읽는다.
-        let snapshot = adapters::snapshot(kind, accounts.state)?;
+        let snapshot = leg_snapshot(kind, &accounts, &vault.positions[index])?;
         let (total, supply) = (snapshot.total_underlying, snapshot.total_units);
         let need = math::units_to_cover(shortfall, total, supply).unwrap_or(u64::MAX);
         let liquid = math::units_worth_at_most(snapshot.available, total, supply).unwrap_or(0);
@@ -302,12 +309,8 @@ fn settle_leg<'info>(
     let mut value_in_kind = 0;
     let shortfall = state.owed[asset].saturating_sub(vault.assets[asset].balance);
     if shortfall > 0 && adapters::supports_in_kind(kind) && vault.positions[index].units > 0 {
-        let snapshot = adapters::snapshot(kind, accounts.state)?;
-        let (total, supply) = math::upper_book(
-            snapshot.total_underlying,
-            snapshot.total_units,
-            rates_before[index],
-        );
+        let snapshot = leg_snapshot(kind, &accounts, &vault.positions[index])?;
+        let (total, supply) = (snapshot.total_underlying, snapshot.total_units);
         // 이 교환비는 동기화된 저장값 이상이고 모자란 양은 정수이므로, 영수증 가치와
         // 장부 감소분(저장값으로 잰 가치, 올림) 모두 모자란 양 이하다. 아래 `checked_sub`는 넘치지 않는다.
         let units = math::units_worth_at_most(shortfall, total, supply)

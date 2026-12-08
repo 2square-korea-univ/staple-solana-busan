@@ -25,6 +25,7 @@ pub fn name_bytes(name: &str) -> Result<[u8; NAME_LEN as usize]> {
 
 /// 포지션 하나의 교환비를 랜딩처 장부에서 읽어 갱신한다. 상승은 `max_rate_apr_bps`로 묶는다.
 /// `state`가 그 포지션의 상태 계정이 아니거나 자산이 다르면 거절한다.
+/// 이 슬롯의 첫 동기화면 갱신 전 교환비를 `slot_start_rate`로 남긴다.
 pub fn sync_position(
     vault: &mut Vault,
     vault_key: Pubkey,
@@ -48,6 +49,11 @@ pub fn sync_position(
         VaultError::VenueAssetMismatch
     );
 
+    let slot = Clock::get()?.slot;
+    if position.rate_slot != slot {
+        position.slot_start_rate = position.rate;
+        position.rate_slot = slot;
+    }
     let venue_rate = math::rate_from(snapshot.total_underlying, snapshot.total_units)
         .ok_or(VaultError::MathOverflow)?;
     let rate = math::guard_rate(
@@ -72,11 +78,8 @@ pub fn sync_position(
 /// 포지션 순서대로 하나씩 받은 상태 계정으로 모든 포지션을 동기화한다.
 /// 손상 표시된 포지션은 주소만 대조하고 읽지 않는다(망가진 랜딩처가 상환을 막지 못하게).
 ///
-/// 돌려주는 값: 포지션마다 max(랜딩처 장부의 지금 교환비, 이 동기화 전에 저장돼 있던 교환비).
-/// 예치 가격에 쓴다. 지금 교환비는 상승 속도 상한을 걸기 전 값이라 동기화 뒤 저장값 이상이다.
-/// 동기화 전 저장값과도 견주는 것은 같은 트랜잭션 안에서 랜딩처 교환비를 잠깐 낮추고(플래시 대출
-/// 등) 예치해 지분을 싸게 사는 일을 막기 위해서다. 실제 손실이 막 난 때라면 예치자가 그만큼 비싸게
-/// 산다(기존 보유자 쪽). 손상 표시된 포지션 자리에는 저장된 교환비를 넣는다(평가에서 0으로 본다).
+/// 돌려주는 값: 포지션마다 랜딩처 장부의 지금 교환비(상승 속도 상한을 걸기 전). 동기화 뒤 저장값
+/// 이상이다. 손상 표시된 포지션 자리에는 저장된 교환비를 넣는다(평가에서 0으로 본다).
 pub fn sync_all(
     vault: &mut Vault,
     vault_key: Pubkey,
@@ -98,13 +101,27 @@ pub fn sync_all(
             venue_rates.push(vault.positions[index].rate);
             continue;
         }
-        let stored_before = vault.positions[index].rate;
         let snapshot = sync_position(vault, vault_key, index, state, now)?;
         let venue_rate = math::rate_from(snapshot.total_underlying, snapshot.total_units)
             .ok_or(VaultError::MathOverflow)?;
-        venue_rates.push(venue_rate.max(stored_before));
+        venue_rates.push(venue_rate);
     }
     Ok(venue_rates)
+}
+
+/// 랜딩처 교환비가 이 슬롯 시작 때의 저장값보다 낮으면 거절한다(`VenueRateFell`).
+///
+/// 하락은 동기화 때 바로 반영되므로, 같은 슬롯 안에서 랜딩처 교환비를 잠깐 낮췄다 되돌리면(플래시
+/// 대출, 트랜잭션 묶음) 예치 가격이 싸지고 랜딩처 출금·in-kind에서 영수증을 더 내주게 된다. 그래서
+/// 값이 걸린 경로(예치, 상환 leg)는 슬롯 시작 값보다 낮은 교환비를 받지 않는다. 실제 손실이면
+/// 누구나 `sync_position`을 먼저 불러 저장값을 내리고 다음 슬롯에 다시 하면 된다.
+/// 버퍼만 쓰는 상환은 이 검사를 하지 않는다(상환이 막히지 않게).
+pub fn require_rate_not_fallen(position: &Position, venue_rate: u64) -> Result<()> {
+    require!(
+        venue_rate >= position.slot_start_rate,
+        VaultError::VenueRateFell
+    );
+    Ok(())
 }
 
 /// 랜딩처 `venue_index`에 있는 가치(단위 자산 × 10^6). 손상 표시된 포지션은 0이다.
@@ -418,6 +435,8 @@ fn push_position(
         rate_updated_at: Clock::get()?.unix_timestamp,
         available: snapshot.available,
         impaired: false,
+        slot_start_rate: rate,
+        rate_slot: Clock::get()?.slot,
     });
     emit!(PositionAdded {
         vault: vault_key,

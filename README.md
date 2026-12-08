@@ -64,8 +64,8 @@
 | `sync_position` | 누구나 | 랜딩처 교환비 읽기(오르는 쪽은 속도 상한까지) |
 | `redeem_with_venues` | 사용자 | 버퍼가 모자란 몫을 랜딩처에서 빼서 지급. 빼낼 수 없으면 cToken으로 지급(몫형은 거절) |
 
-- 시험: 바스켓 통합 테스트 32개(`tests/staple_vault_baskets.ts`), 단위 테스트 17개. 기존 통합 테스트 49개도 같이 돈다
-- 결함 주입: 기존 20개에 바스켓 결함 21개를 더한 41개. 결과는 [docs/test-runs-baskets/](docs/test-runs-baskets/)
+- 시험: 바스켓 통합 테스트 32개(`tests/staple_vault_baskets.ts`), 단위 테스트 16개. 기존 통합 테스트 49개도 같이 돈다
+- 결함 주입: 기존 20개에 바스켓 결함 22개를 더한 42개. 결과는 [docs/test-runs-baskets/](docs/test-runs-baskets/)
 - 바스켓 상환은 계정이 많아 주소 조회 테이블(v0 트랜잭션)로 보낸다. 웹 앱(app/)은 아직 바스켓 명령을 쓰지 않는다
 
 ## 단위와 반올림
@@ -128,12 +128,12 @@
   programs/staple_vault/src/
     lib.rs          명령 20개(시연용 faucet 2개 포함)와 계정 검증
     state.rs        Vault, AssetSlot, Venue, Position
-    math.rs         정수 연산과 반올림, 단위 테스트 17개
+    math.rs         정수 연산과 반올림, 단위 테스트 16개
     venues.rs       랜딩처·포지션 등록, 교환비 동기화, 배분과 회수
     redeem.rs       바스켓 상환(버퍼 경로, 랜딩처 경로)
     adapters/       랜딩처 종류별 CPI와 상태 읽기(cToken형, 몫형)
     constants.rs    단위, PDA seed, 한도
-    error.rs        오류 50개
+    error.rs        오류 51개
     events.rs       이벤트 16개
   programs/mock_ctoken_lending/  로컬 전용 모의 랜딩처(Kamino형·Save형)
   programs/mock_share_lending/   로컬 전용 모의 랜딩처(marginfi형)

@@ -165,19 +165,6 @@ pub fn units_worth_at_most(value: u64, total_underlying: u64, total_units: u64) 
     mul_div(value, total_units, total_underlying as u128, Rounding::Down)
 }
 
-/// 랜딩처 장부(총 유동성, 영수증 총량)와 하한 교환비 `floor_rate`(10^12 단위) 중 높은 교환비를
-/// 같은 (총 유동성, 영수증 총량) 꼴로 돌려준다. 장부가 높으면 장부 그대로라 끝수 없이 계산된다.
-/// 같은 트랜잭션 안에서 랜딩처 교환비를 잠깐 낮춰도 그보다 낮게 세지 않게 할 때 쓴다.
-pub fn upper_book(total_underlying: u64, total_units: u64, floor_rate: u64) -> (u64, u64) {
-    let floor_side = (floor_rate as u128) * (total_units as u128);
-    let book_side = (total_underlying as u128) * (RATE_SCALE as u128);
-    if floor_side > book_side {
-        (floor_rate, RATE_SCALE)
-    } else {
-        (total_underlying, total_units)
-    }
-}
-
 /// 영수증 `units`가 랜딩처 장부 교환비로 갚을 자산 수량. `units × 총 유동성 ÷ 총 영수증`.
 pub fn venue_units_value(
     units: u64,
@@ -435,22 +422,6 @@ mod tests {
                 - units_value(held - k, stored, Rounding::Down).unwrap();
             assert!(drop <= worth + 1, "shortfall {shortfall}");
         }
-    }
-
-    #[test]
-    fn upper_book_takes_the_higher_rate() {
-        // 장부 1.10 > 하한 1.05: 장부 그대로
-        assert_eq!(upper_book(1_100, 1_000, 1_050_000_000_000), (1_100, 1_000));
-        // 장부가 1.00으로 잠깐 내려가도 하한 1.05로 센다
-        assert_eq!(
-            upper_book(1_000, 1_000, 1_050_000_000_000),
-            (1_050_000_000_000, RATE_SCALE)
-        );
-        // 같으면 장부 그대로
-        assert_eq!(upper_book(1_050, 1_000, 1_050_000_000_000), (1_050, 1_000));
-        let (l, s) = upper_book(1_000, 1_000, 1_050_000_000_000);
-        assert_eq!(units_worth_at_most(105, l, s), Some(100));
-        assert_eq!(venue_units_value(100, l, s, Rounding::Down), Some(105));
     }
 
     #[test]

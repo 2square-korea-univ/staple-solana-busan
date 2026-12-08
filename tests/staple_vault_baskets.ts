@@ -850,10 +850,8 @@ describe("staple_vault baskets", () => {
         const stored = big(state.positions[p.index].rate);
         const { total, supply } = await venueBook(p);
         const live = supply === 0n ? RATE_SCALE : (total * RATE_SCALE) / supply;
-        // max(지금 장부 교환비, 예치 전 저장값). 손상 표시된 포지션은 평가에서 0이다
-        rates.push(
-          state.positions[p.index].impaired || live < stored ? stored : live
-        );
+        // 동기화 뒤 저장값은 지금 장부 값 이하이므로 프로그램은 지금 값을 쓴다
+        rates.push(state.positions[p.index].impaired ? stored : live);
       }
       return rates;
     }
@@ -1478,21 +1476,11 @@ describe("staple_vault baskets", () => {
       await syncPosition(vault, pos[2]);
     });
 
-    it("prices a deposit at no less than the rate stored before the transaction, so a momentary venue dip sells no cheap shares", async () => {
+    it("refuses a deposit while a venue rate sits below its value at the start of the slot", async () => {
       await syncAll();
-      const before = await fetchVault(vault);
-      const rates = await liveRates();
-      const value = assetValue(20_000_000n, USD, 6);
-      const expected = expectedShares(before, value, rates);
-      // Save형 USDT 준비금 교환비를 같은 트랜잭션 안에서 잠깐 낮춘다(손실 처리 → 예치 → 되돌림)
+      // Save형 USDT 준비금 교환비를 같은 트랜잭션 안에서 잠깐 낮춘다(손실 처리 → 예치 → 되돌림).
+      // 낮아진 교환비로 지분 가격을 재면 싸게 산다
       const dip = 10_000_000n;
-      const { total, supply } = await venueBook(pos[2]);
-      const dipped = [...rates];
-      dipped[2] = ((total - dip) * RATE_SCALE) / supply;
-      assert.isTrue(
-        expectedShares(before, value, dipped) > expected,
-        "the dipped rate would sell shares cheaper"
-      );
       const saveOp = (method: "writeOff" | "accrueInterest") =>
         ctoken.methods[method](bn(dip))
           .accountsPartial({
@@ -1500,34 +1488,73 @@ describe("staple_vault baskets", () => {
             reserve: pos[2].venueState,
           })
           .instruction();
-      const depositIx = await (
-        await depositMethod(bob, vault, usdt, 20_000_000n)
-      ).instruction();
-      const bobShares = await balanceOf(ataOf(share, bob.publicKey));
-      await sendAndConfirmTransaction(
-        connection,
-        new Transaction().add(
-          await saveOp("writeOff"),
-          depositIx,
-          await saveOp("accrueInterest")
+      const depositIx = async () =>
+        (await depositMethod(bob, vault, usdt, 20_000_000n)).instruction();
+      await expectError(
+        sendAndConfirmTransaction(
+          connection,
+          new Transaction().add(
+            await saveOp("writeOff"),
+            await depositIx(),
+            await saveOp("accrueInterest")
+          ),
+          [bob, opSave]
         ),
-        [bob, opSave]
+        "VenueRateFell"
       );
+      // 같은 트랜잭션에서 동기화를 먼저 불러 저장값을 내려 두어도 슬롯 시작 값으로 견준다
+      const syncIx = await program.methods
+        .syncPosition(pos[2].index)
+        .accountsPartial({ vault, venueState: pos[2].venueState })
+        .instruction();
+      await expectError(
+        sendAndConfirmTransaction(
+          connection,
+          new Transaction().add(
+            await saveOp("writeOff"),
+            syncIx,
+            await depositIx(),
+            await saveOp("accrueInterest")
+          ),
+          [bob, opSave]
+        ),
+        "VenueRateFell"
+      );
+
+      // 버퍼만 쓰는 상환은 같은 하락에도 막히지 않는다(낮아진 저장값만큼 덜 받는다)
+      const small = (await balanceOf(ataOf(share, bob.publicKey))) / 100n;
+      await sendV0(
+        [
+          await saveOp("writeOff"),
+          await redeemIx(bob, vault, small, [], false),
+          await saveOp("accrueInterest"),
+        ],
+        [bob, opSave],
+        table
+      );
+
+      // 실제 손실이면 먼저 동기화하고 다음 슬롯에 예치하면 낮아진 교환비로 받는다
+      await reserveInterest(opSave, pos[2].venueState, dip, "writeOff");
+      await syncPosition(vault, pos[2]);
+      const synced = await connection.getSlot("processed");
+      while ((await connection.getSlot("processed")) <= synced) {
+        await sleep(200);
+      }
+      const before = await fetchVault(vault);
+      const expected = expectedShares(
+        before,
+        assetValue(20_000_000n, USD, 6),
+        await liveRates()
+      );
+      const bobShares = await balanceOf(ataOf(share, bob.publicKey));
+      await deposit(bob, vault, usdt, 20_000_000n);
       assert.equal(
         await balanceOf(ataOf(share, bob.publicKey)),
         bobShares + expected
       );
-      // 예치가 저장한 낮아진 교환비는 되돌린 장부와 다르다. 되돌린 교환비(예치 전 값)로 견준다
-      const after = await fetchVault(vault);
-      const restored = {
-        ...after,
-        positions: after.positions.map((p, i) => ({
-          ...p,
-          rate: before.positions[i].rate,
-        })),
-      } as VaultAccount;
-      assertNavPerShareNotLower(before, restored);
-      // 예치가 저장한 낮아진 교환비는 다음 동기화에서 상한 속도로 회복한다
+      assertNavPerShareNotLower(before, await fetchVault(vault));
+      // 되돌린 뒤 저장값이 랜딩처 값을 따라잡게 한다(다음 테스트의 정확한 비교를 위해)
+      await reserveInterest(opSave, pos[2].venueState, dip);
       await syncAll();
       await syncAll();
     });
@@ -1819,9 +1846,8 @@ describe("staple_vault baskets", () => {
           assertPerShareNotLower(synced, after);
           await assertBooksCovered(vault, pos);
 
-          // 같은 트랜잭션 안에서 랜딩처 교환비를 잠깐 낮춰도(손실 처리 → 상환 → 되돌림)
-          // 영수증은 상환 전 저장값으로 세므로 더 받지 못한다
-          const s2 = await fetchVault(vault);
+          // 같은 트랜잭션 안에서 랜딩처 교환비를 잠깐 낮추면(손실 처리 → 상환 → 되돌림)
+          // 낮아진 교환비로 영수증을 더 받아 갈 수 있으므로 leg를 거절한다
           const amount2 =
             (await balanceOf(ataOf(share, alice.publicKey))) / 50n;
           const dip = 20_000_000n;
@@ -1839,38 +1865,18 @@ describe("staple_vault baskets", () => {
             legMetas(pos[0], cAccount),
             true
           );
-          const c2 = await balanceOf(cAccount);
-          await sendV0(
-            [await kaminoOp("writeOff"), ix2, await kaminoOp("accrueInterest")],
-            [alice, opKamino],
-            table
+          await expectError(
+            sendV0(
+              [
+                await kaminoOp("writeOff"),
+                ix2,
+                await kaminoOp("accrueInterest"),
+              ],
+              [alice, opKamino],
+              table
+            ),
+            "VenueRateFell"
           );
-          const after2 = await fetchVault(vault);
-          const synced2 = {
-            ...s2,
-            positions: s2.positions.map((p, i) => ({
-              ...p,
-              rate: after2.positions[i].rate,
-            })),
-          } as VaultAccount;
-          const short2 =
-            expectedRedeem(synced2, amount2)[0] - big(s2.assets[0].balance);
-          const floorRate = big(s2.positions[0].rate);
-          const book = await venueBook(pos[0]);
-          const dippedTotal = book.total - dip;
-          assert.isTrue(
-            floorRate * book.supply > dippedTotal * RATE_SCALE,
-            "the dip goes below the stored rate"
-          );
-          const k2 = (short2 * RATE_SCALE) / floorRate;
-          assert.equal(await balanceOf(cAccount), c2 + k2);
-          assert.isTrue(
-            (short2 * book.supply) / dippedTotal > k2,
-            "counting at the dipped rate would hand out more receipts"
-          );
-          assertPerShareNotLower(synced2, after2);
-          await assertBooksCovered(vault, pos);
-
           // 대출이 상환되면 받은 cToken으로 랜딩처에서 직접 USDC를 뺄 수 있다
           await reserveBorrow(
             opKamino,
