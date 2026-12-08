@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { useWallet } from "@solana/wallet-adapter-react";
 import { WalletReadyState } from "@solana/wallet-adapter-base";
-import { prettyUnits, short } from "../lib/staple";
+import { short } from "../lib/staple";
+import { fixed } from "./format";
 import { DemoWalletName } from "./demoWallet";
 
 const INSTALL: Record<string, string> = {
@@ -45,8 +46,8 @@ export function WalletMenu({ sol }: { sol: bigint | null }) {
       >
         {publicKey ? (
           <>
-            <span className="mono">{short(publicKey)}</span>
-            {sol !== null && <span className="wallet__sol mono">{prettyUnits(sol, 9, 2)} SOL</span>}
+            <span className="num">{short(publicKey)}</span>
+            {sol !== null && <span className="wallet__sol num">{fixed(sol, 9)} SOL</span>}
           </>
         ) : connecting ? (
           "연결 중"

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState, type ReactNode } from "react";
 import type { PublicKey } from "@solana/web3.js";
 import { explorerUrl } from "../lib/config";
 import { short } from "../lib/staple";
@@ -58,6 +58,40 @@ export function Outcome({ entry }: { entry: ActivityEntry | null }) {
         </>
       )}
     </div>
+  );
+}
+
+/**
+ * 라벨 옆의 ⓘ. 설명은 화면에 늘어놓지 않고 여기에 둔다.
+ * 마우스를 올리거나 키보드로 닿거나 누르면 보이고, Esc나 바깥을 누르면 닫힌다. 화면 읽기는 aria-describedby로 바로 읽는다.
+ */
+export function Info({ label, children, align = "start" }: { label: string; children: ReactNode; align?: "start" | "end" }) {
+  const id = useId();
+  const [open, setOpen] = useState(false);
+  return (
+    <span className={`info info--${align}`} data-open={open}>
+      <button
+        type="button"
+        className="info__button"
+        aria-label={`${label} 설명`}
+        aria-describedby={id}
+        aria-expanded={open}
+        onClick={() => setOpen((value) => !value)}
+        onBlur={() => setOpen(false)}
+        onKeyDown={(event) => {
+          if (event.key === "Escape") setOpen(false);
+        }}
+      >
+        <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+          <circle cx="8" cy="8" r="6.75" fill="none" stroke="currentColor" strokeWidth="1.25" />
+          <path d="M8 7.25v4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+          <circle cx="8" cy="4.9" r="0.95" fill="currentColor" />
+        </svg>
+      </button>
+      <span role="tooltip" id={id} className="info__tip">
+        {children}
+      </span>
+    </span>
   );
 }
 

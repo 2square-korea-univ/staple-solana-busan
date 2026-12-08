@@ -1,6 +1,7 @@
-import { SHARE_DECIMALS, navOf, prettyUnits, sharePrice, usdRough } from "../lib/staple";
+import { SHARE_DECIMALS, navOf, sharePrice, usdRough } from "../lib/staple";
 import type { Holdings as HoldingsData } from "../lib/vault";
 import type { VaultView } from "./hooks";
+import { exact, fixed } from "./format";
 import { labelFor } from "./labels";
 
 export function Holdings({ view, holdings }: { view: VaultView | null; holdings: HoldingsData | null }) {
@@ -16,25 +17,31 @@ export function Holdings({ view, holdings }: { view: VaultView | null; holdings:
       <h2 id="holdings-title" className="panel-title">
         내 지갑
       </h2>
+      <div className="holdings__lead">
+        <p className="holdings__value">
+          <span className="holdings__figure num" title={exact(holdings.staple, SHARE_DECIMALS)}>
+            {fixed(holdings.staple, SHARE_DECIMALS)}
+          </span>
+          <span className="unit">STAPLE</span>
+        </p>
+        <p className="holdings__note num">
+          약 {usdRough(stapleValue)} USD, 지분 {ownership.toFixed(2)}%
+        </p>
+      </div>
       <dl className="rows">
-        <div className="rows__lead">
-          <dt>STAPLE</dt>
-          <dd>
-            <span className="mono">{prettyUnits(holdings.staple, SHARE_DECIMALS, 2)}</span>
-            <small className="mono muted">
-              약 {usdRough(stapleValue)} USD, 지분 {ownership.toFixed(2)}%
-            </small>
-          </dd>
-        </div>
         {view?.vault.assets.map((slot, index) => (
           <div key={slot.mint.toBase58()}>
             <dt>{labelFor(view.mints[index], index)}</dt>
-            <dd className="mono">{prettyUnits(holdings.assets[index] ?? 0n, slot.decimals, 2)}</dd>
+            <dd className="num" title={exact(holdings.assets[index] ?? 0n, slot.decimals)}>
+              {fixed(holdings.assets[index] ?? 0n, slot.decimals)}
+            </dd>
           </div>
         ))}
         <div>
           <dt>SOL</dt>
-          <dd className="mono">{prettyUnits(holdings.sol, 9, 2)}</dd>
+          <dd className="num" title={exact(holdings.sol, 9)}>
+            {fixed(holdings.sol, 9)}
+          </dd>
         </div>
       </dl>
     </section>

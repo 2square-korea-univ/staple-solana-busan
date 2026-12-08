@@ -121,9 +121,9 @@ export function Setup({
                       {asset.isRwa && <span className="tag">RWA</span>}
                     </th>
                     <td>{asset.programId.equals(TOKEN_2022_PROGRAM_ID) ? "Token-2022" : "SPL Token"}</td>
-                    <td className="num mono">{priceUsd(parseUnits(asset.usdPrice, 8))} USD</td>
-                    <td className="num mono">{Number(asset.cap).toLocaleString("ko-KR")}개</td>
-                    <td className="num mono">{asset.maxWeightBps / 100}%</td>
+                    <td className="num">{priceUsd(parseUnits(asset.usdPrice, 8))} USD</td>
+                    <td className="num">{Number(asset.cap).toLocaleString("ko-KR")}개</td>
+                    <td className="num">{asset.maxWeightBps / 100}%</td>
                   </tr>
                 ))}
               </tbody>

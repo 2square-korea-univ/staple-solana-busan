@@ -4,6 +4,7 @@ import { IS_LOCAL } from "../lib/config";
 import {
   PRICE_DECIMALS,
   SHARE_DECIMALS,
+  VALUE_DECIMALS,
   assetValue,
   expectedRedeem,
   expectedShares,
@@ -12,7 +13,6 @@ import {
   prettyUnits,
   sharePrice,
   navOf,
-  usd,
   weightAfterDeposit,
 } from "../lib/staple";
 import {
@@ -31,7 +31,8 @@ import { TOKEN_2022_PROGRAM_ID, TOKEN_PROGRAM_ID } from "@solana/spl-token";
 import { issuerKeypair } from "./demoWallet";
 import type { ActionResult, ActivityEntry, VaultView } from "./hooks";
 import { labelFor, rememberLabel } from "./labels";
-import { Outcome, Spinner } from "./ui";
+import { exact, fixed } from "./format";
+import { Info, Outcome, Spinner } from "./ui";
 
 type Run = (label: string, action: () => Promise<ActionResult>) => Promise<ActivityEntry>;
 
@@ -189,7 +190,6 @@ function DepositForm({ view, program, holdings, wallet, run, busy }: Props) {
 
   return (
     <form className="form" onSubmit={submit} noValidate>
-      <p className="form__lead">자산을 넣으면 넣은 가치만큼 STAPLE을 받는다.</p>
       <AssetPicker view={view} value={index} onChange={(next) => { setIndex(next); setText(""); }} name="deposit-asset" legend="넣을 자산" />
       <div className="field">
         <div className="field__top">
@@ -204,7 +204,7 @@ function DepositForm({ view, program, holdings, wallet, run, busy }: Props) {
           <input
             id="deposit-amount"
             name="amount"
-            className="input mono"
+            className="input num"
             inputMode="decimal"
             autoComplete="off"
             value={text}
@@ -219,10 +219,17 @@ function DepositForm({ view, program, holdings, wallet, run, busy }: Props) {
         </p>
       </div>
 
-      <div className="receive" aria-live="polite">
-        <p className="receive__label">받을 STAPLE</p>
-        <p className="receive__value">
-          <span className="receive__figure num">{prettyUnits(preview && preview.out > 0n ? preview.out : 0n, SHARE_DECIMALS, 2)}</span>
+      <div className="receive">
+        <p className="receive__label">
+          받을 STAPLE
+          <Info label="받을 STAPLE" align="end">
+            자산을 넣으면 넣은 가치만큼 STAPLE을 받는다.
+          </Info>
+        </p>
+        <p className="receive__value" aria-live="polite">
+          <span className="receive__figure num" title={exact(preview && preview.out > 0n ? preview.out : 0n, SHARE_DECIMALS)}>
+            {fixed(preview && preview.out > 0n ? preview.out : 0n, SHARE_DECIMALS)}
+          </span>
           <span className="unit">STAPLE</span>
         </p>
       </div>
@@ -230,11 +237,11 @@ function DepositForm({ view, program, holdings, wallet, run, busy }: Props) {
       <dl className="preview">
         <div>
           <dt>예치 가치</dt>
-          <dd className="mono">{usd(preview?.value ?? 0n)} USD</dd>
+          <dd className="num">{fixed(preview?.value ?? 0n, VALUE_DECIMALS)} USD</dd>
         </div>
         <div>
           <dt>예치 뒤 {symbol} 비중</dt>
-          <dd className={preview?.overWeight ? "mono warn" : "mono"}>
+          <dd className={preview?.overWeight ? "num warn" : "num"}>
             {preview ? `${(preview.weight / 100).toFixed(1)}%` : "0.0%"}{" "}
             <span className="muted">한도 {slot.maxWeightBps / 100}%</span>
           </dd>
@@ -289,7 +296,6 @@ function RedeemForm({ view, program, holdings, wallet, run, busy }: Props) {
 
   return (
     <form className="form" onSubmit={submit} noValidate>
-      <p className="form__lead">STAPLE을 돌려주면(소각) 금고의 모든 자산을 내 지분만큼 그대로 받는다. 상환은 가격을 쓰지 않는다.</p>
       <div className="field">
         <div className="field__top">
           <label htmlFor="redeem-amount">돌려줄 STAPLE</label>
@@ -303,7 +309,7 @@ function RedeemForm({ view, program, holdings, wallet, run, busy }: Props) {
           <input
             id="redeem-amount"
             name="shares"
-            className="input mono"
+            className="input num"
             inputMode="decimal"
             autoComplete="off"
             value={text}
@@ -318,12 +324,19 @@ function RedeemForm({ view, program, holdings, wallet, run, busy }: Props) {
         </p>
       </div>
 
-      <div className="receive" aria-live="polite">
-        <p className="receive__label">받을 자산</p>
-        <ul className="receive__list">
+      <div className="receive">
+        <p className="receive__label">
+          받을 자산
+          <Info label="받을 자산" align="end">
+            STAPLE을 돌려주면(소각) 금고의 모든 자산을 내 지분만큼 그대로 받는다. 상환은 가격을 쓰지 않는다.
+          </Info>
+        </p>
+        <ul className="receive__list" aria-live="polite">
           {vault.assets.map((slot, index) => (
             <li key={slot.mint.toBase58()} className="receive__value">
-              <span className="receive__figure num">{prettyUnits(payout ? payout[index] : 0n, slot.decimals, 2)}</span>
+              <span className="receive__figure num" title={exact(payout ? payout[index] : 0n, slot.decimals)}>
+                {fixed(payout ? payout[index] : 0n, slot.decimals)}
+              </span>
               <span className="unit">{labelFor(mints[index], index)}</span>
             </li>
           ))}
@@ -333,8 +346,8 @@ function RedeemForm({ view, program, holdings, wallet, run, busy }: Props) {
       <dl className="preview">
         <div>
           <dt>지금 가격으로 환산</dt>
-          <dd className="mono">
-            {usd(((amount.value ?? 0n) * price) / 10n ** BigInt(SHARE_DECIMALS))} USD
+          <dd className="num">
+            {fixed(((amount.value ?? 0n) * price) / 10n ** BigInt(SHARE_DECIMALS), VALUE_DECIMALS)} USD
           </dd>
         </div>
       </dl>
@@ -407,7 +420,7 @@ function AdminForms({ view, program, wallet, run, busy }: Props) {
                 <input
                   id="admin-price"
                   name="price"
-                  className="input mono"
+                  className="input num"
                   inputMode="decimal"
                   autoComplete="off"
                   value={priceText}
@@ -426,11 +439,11 @@ function AdminForms({ view, program, wallet, run, busy }: Props) {
             <div className="field-pair">
               <div className="field">
                 <label htmlFor="admin-cap">예치 한도</label>
-                <input id="admin-cap" name="cap" className="input mono" inputMode="decimal" autoComplete="off" value={capText} onChange={(event) => setCapText(event.target.value)} />
+                <input id="admin-cap" name="cap" className="input num" inputMode="decimal" autoComplete="off" value={capText} onChange={(event) => setCapText(event.target.value)} />
               </div>
               <div className="field">
                 <label htmlFor="admin-weight">비중 한도(%)</label>
-                <input id="admin-weight" name="weight" className="input mono" inputMode="decimal" autoComplete="off" value={weightText} onChange={(event) => setWeightText(event.target.value)} />
+                <input id="admin-weight" name="weight" className="input num" inputMode="decimal" autoComplete="off" value={weightText} onChange={(event) => setWeightText(event.target.value)} />
               </div>
             </div>
             <label className="check">
@@ -500,17 +513,17 @@ function AddMockAsset({
       <div className="field-pair">
         <div className="field">
           <label htmlFor="new-symbol">기호</label>
-          <input id="new-symbol" name="symbol" className="input mono" autoComplete="off" maxLength={10} value={symbol} onChange={(event) => setSymbol(event.target.value.toUpperCase())} />
+          <input id="new-symbol" name="symbol" className="input num" autoComplete="off" maxLength={10} value={symbol} onChange={(event) => setSymbol(event.target.value.toUpperCase())} />
         </div>
         <div className="field">
           <label htmlFor="new-price">가격(USD)</label>
-          <input id="new-price" name="price" className="input mono" inputMode="decimal" autoComplete="off" value={price} onChange={(event) => setPriceText(event.target.value)} />
+          <input id="new-price" name="price" className="input num" inputMode="decimal" autoComplete="off" value={price} onChange={(event) => setPriceText(event.target.value)} />
         </div>
       </div>
       <div className="field-pair">
         <div className="field">
           <label htmlFor="new-weight">비중 한도(%)</label>
-          <input id="new-weight" name="weight" className="input mono" inputMode="decimal" autoComplete="off" value={weight} onChange={(event) => setWeight(event.target.value)} />
+          <input id="new-weight" name="weight" className="input num" inputMode="decimal" autoComplete="off" value={weight} onChange={(event) => setWeight(event.target.value)} />
         </div>
         <label className="check check--field">
           <input type="checkbox" checked={rwa} onChange={(event) => setRwa(event.target.checked)} />

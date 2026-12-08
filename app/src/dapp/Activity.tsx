@@ -26,7 +26,7 @@ export function Activity({ entries }: { entries: ActivityEntry[] }) {
             <tbody>
               {entries.map((entry) => (
                 <tr key={entry.id}>
-                  <td className="mono">{time.format(entry.at)}</td>
+                  <td className="num">{time.format(entry.at)}</td>
                   <th scope="row">{entry.label}</th>
                   <td>{entry.wallet ? <Address value={entry.wallet} /> : null}</td>
                   <td className={entry.status === "failed" ? "result result--failed" : entry.status === "done" ? "result result--done" : "result"}>

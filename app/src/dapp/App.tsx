@@ -77,7 +77,7 @@ export function App({ demo }: { demo: DemoWalletAdapter }) {
           </a>
           <p className="bar__network" role="status">
             <span>{CLUSTER}</span>
-            <span className="mono muted">{host}</span>
+            <span className="bar__host">{host}</span>
             <span className={chain === "ok" ? "live" : chain === "checking" ? "muted" : "stale"}>
               {chain === "ok" ? "연결됨" : chain === "checking" ? "확인 중" : chain === "down" ? "응답 없음" : "프로그램 없음"}
             </span>
@@ -146,18 +146,17 @@ export function App({ demo }: { demo: DemoWalletAdapter }) {
           <Setup program={program} run={run} busy={actions.busy} onOpen={setAdmin} missingAdmin={admin} />
         )}
 
-        {view && (
-          <Guide
-            current={step}
-            symbols={view.mints.map((info, index) => labelFor(info, index))}
-            faucet={tools(true)}
-            onTab={chooseTab}
-          />
-        )}
-
+        {/* 금고가 열린 화면: 넓은 화면은 왼쪽에 안내, 금고, 장부를 두고 오른쪽 위에 작업 카드를 둔다.
+            좁은 화면은 안내, 금고, 작업 카드, 장부 순서로 쌓는다(app.css의 order). */}
         {view && (
           <div className="workspace">
             <div className="workspace__main">
+              <Guide
+                current={step}
+                symbols={view.mints.map((info, index) => labelFor(info, index))}
+                faucet={tools(true)}
+                onTab={chooseTab}
+              />
               <VaultOverview view={view} now={now} />
             </div>
             <aside className="workspace__side">
