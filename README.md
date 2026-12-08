@@ -5,11 +5,13 @@
 ## 현재 상태 (2026-12-08)
 
 - 프로그램: `programs/staple_vault` (Anchor 1.2.2, Rust)
-- 로컬 validator(`solana-test-validator` 4.4.2)에서 배포, 테스트, 시연까지 확인
-- 프로그램 ID (로컬): `B9Gvy3YbEPSicL6cxuWYXsJEjrqWde3VLLHQ8Byr7kc7`
-- 프로그램 ID (devnet): 예선 후 배포 예정
-    - 이유: devnet 공식 RPC 에어드롭이 닫혀 있고(`The RPC faucet is closed on this cluster`), 웹 faucet은 사람이 직접 받아야 한다
-    - 배포 명령은 로컬 시연이 쓰는 `solana program deploy`와 같고 `--url`만 바뀐다
+- 프로그램 ID: `B9Gvy3YbEPSicL6cxuWYXsJEjrqWde3VLLHQ8Byr7kc7` (로컬과 devnet이 같은 키)
+- devnet 배포: 2026-12-08, [탐색기](https://explorer.solana.com/address/B9Gvy3YbEPSicL6cxuWYXsJEjrqWde3VLLHQ8Byr7kc7?cluster=devnet)
+    - 시연 금고: `9W8yiA9RfuyGwZ16CxKvfz5x8h65uHDJJLhBh2iHLsP6` (모의 자산 mUSDC, BPLR와 faucet). 주소 전체는 [app/src/deployments/devnet.json](app/src/deployments/devnet.json)
+    - faucet 받기, 예치, 상환을 시험 지갑으로 devnet에서 한 번씩 확인했다(`yarn devnet:smoke`)
+- 공개 앱: https://2square-korea-univ.github.io/staple-solana-busan/ (랜딩), [/app/](https://2square-korea-univ.github.io/staple-solana-busan/app/) (금고 앱, devnet)
+    - 지갑 없이 금고 상태를 읽는다. 예치와 상환은 devnet으로 맞춘 Phantom이나 Solflare와 수수료용 devnet SOL이 필요하다
+- 로컬 validator(`solana-test-validator` 4.4.2)에서도 배포, 테스트, 시연을 확인했다
 - 테스트: 통합 49개, 단위 11개 모두 통과
 - 결함 주입: 프로그램에 결함을 하나씩 넣은 20회 모두 테스트가 실패했다(검출). 측정 기록은 [hackathon/test-log.md](hackathon/test-log.md)
 - 시연 기록: [hackathon/demo-log.md](hackathon/demo-log.md) (스크립트가 쓴 실제 실행 결과)
@@ -318,8 +320,12 @@ app/
 
 ## devnet 배포와 공개 앱
 
-1. 배포 지갑에 devnet SOL을 2.5개 이상 받는다 (https://faucet.solana.com, 사람이 직접. devnet RPC 에어드롭은 닫혀 있다)
+1. 배포 지갑에 devnet SOL을 1개 이상 받는다 (https://faucet.solana.com, 사람이 직접. devnet RPC 에어드롭은 닫혀 있다)
+    - 2026-12-08 실측: 프로그램 배포 0.810 SOL(programdata 임대료 0.808), 시연 금고 0.011 SOL, 시험 지갑에 보낸 0.05 SOL
+    - devnet 임대료는 로컬 validator의 약 3분의 1이다. 로컬에서 잰 배포 비용(2.19 SOL)보다 훨씬 싸다
 2. 프로그램 배포. 끊기면 같은 명령을 다시 돌린다(버퍼 키를 `app/.devnet/`에 남겨 이어 쓴다)
+    - programdata를 프로그램 크기에 맞추고(`--max-len`), 잔액이 모자라면 버퍼를 만들기 전에 멈춘다
+    - 쓰기 트랜잭션은 리더 노드로 바로 보낸다. 공개 RPC로 보내면 요청 수 제한(429)에 걸려 멈춘다
 
     ```sh
     anchor build
@@ -340,7 +346,7 @@ app/
     ```
 
 5. 공개 앱: main에 push하면 `.github/workflows/pages.yml`이 `yarn build:devnet`으로 빌드해 GitHub Pages에 올린다. 비밀값은 쓰지 않는다
-- CLI 시연(`scripts/demo.ts`)도 devnet에서 돈다: `STPL_RPC_URL=https://api.devnet.solana.com STPL_WALLET=<devnet 지갑> yarn demo`. 한 번에 약 0.62 SOL이 나간다(로컬 실측)
+- CLI 시연(`scripts/demo.ts`)도 devnet에서 돈다: `STPL_RPC_URL=https://api.devnet.solana.com STPL_WALLET=<devnet 지갑> yarn demo`. 한 번에 약 0.62 SOL이 나간다(로컬 임대료 기준 실측. devnet은 더 적다)
 - 메인넷 배포와 실제 자산 사용은 이 MVP의 범위가 아니다
 
 ## 라이선스

@@ -2,7 +2,38 @@
   "cluster": "devnet",
   "programId": "B9Gvy3YbEPSicL6cxuWYXsJEjrqWde3VLLHQ8Byr7kc7",
   "vaultAdmin": "8QNXmeJ8ikyRefq4ugQ8JDHnQdnHRhJar9QqhWxXEUwy",
-  "vault": null,
-  "assets": [],
-  "initializedAt": null
+  "vault": "9W8yiA9RfuyGwZ16CxKvfz5x8h65uHDJJLhBh2iHLsP6",
+  "shareMint": "GaTqCQem4ihzVoaxGzv3qaParjv82GnB6UyCdz9DnMQz",
+  "maxPriceAgeSecs": 7776000,
+  "assets": [
+    {
+      "symbol": "mUSDC",
+      "mint": "2cfm5weK1QPxfxX666VKDeqwuPaw69tLusf1nZ4F4FsL",
+      "tokenProgram": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+      "faucet": "5tdR1qpMhSsNPKUxkrWAm5aHTwNEjXH8Ukd2piVjcagw",
+      "faucetAmount": "1000.000000"
+    },
+    {
+      "symbol": "BPLR",
+      "mint": "E67Pdj2g6kmi3QJmPrhewtFFAcdTVSuesrFZzr7mh5Zh",
+      "tokenProgram": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+      "faucet": "BCHfp6x8wHbmWJTB1HZVzomdBKKkUhpim2YpWsjQZdR9",
+      "faucetAmount": "100.000000000"
+    }
+  ],
+  "initializedAt": "2026-12-08T13:53:28.961Z",
+  "initTransactions": [
+    {
+      "label": "금고 생성, 자산 등록, faucet 열기",
+      "signature": "5Ebor2wz4725rFVmMEZwWPQqXnpTrA2vjM577NvQ8bHGHfMksf78gcfnbeXj7AtkJHuktX4GCjW4Bwk3bYiZDcq4"
+    },
+    {
+      "label": "시드 예치 1000 mUSDC",
+      "signature": "4rnqdLe3bEzQbMJqgdtk51NpoNXzBYELaWEYVPameoGTBsKvxzYiZiUT2dcQFGqiwMdrsLnxdWNUop51dB7U7t9r"
+    },
+    {
+      "label": "시드 예치 60 BPLR",
+      "signature": "5YS9WrPg8ULX7oCUpVnfKgAtY3zttaqcD4B6XNh8fWggYeHUaLWJMsYun2unDWssnREKoBHaa3wFFy7D8EMHGifC"
+    }
+  ]
 }

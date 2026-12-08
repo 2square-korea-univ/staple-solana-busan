@@ -8,6 +8,8 @@
 #                         기본 ~/.config/solana/stpl-hackathon/devnet-admin.json
 #   STPL_PROGRAM_KEYPAIR  프로그램 키. 기본 ~/.config/solana/stpl-hackathon/staple_vault-program-keypair.json
 #   STPL_RPC_URL          기본 https://api.devnet.solana.com
+#   STPL_DEPLOY_USE_RPC   1이면 쓰기 트랜잭션을 RPC로 보낸다. 기본은 리더 노드로 바로 보낸다(TPU).
+#                         공개 devnet RPC는 초당 요청 수를 제한해서 RPC로 보내면 재시도 한도에 자주 걸린다.
 #
 # 먼저 저장소 루트에서 `anchor build`를 한다. 배포가 중간에 끊기면 같은 명령을 다시 돌린다.
 # 버퍼 키를 app/.devnet/에 남겨 두므로 이미 쓴 부분부터 이어 간다.
@@ -78,6 +80,9 @@ if [ ! -f "$BUFFER_KEYPAIR" ]; then
   chmod 600 "$BUFFER_KEYPAIR"
 fi
 
+SEND_OPTS=()
+if [ "${STPL_DEPLOY_USE_RPC:-0}" = "1" ]; then SEND_OPTS+=(--use-rpc); fi
+
 on_fail() {
   echo "배포가 끝나지 않았다. 같은 명령을 다시 돌리면 이어 간다." >&2
   echo "그만두려면 버퍼를 닫아 임대료를 돌려받는다:" >&2
@@ -91,7 +96,7 @@ solana program deploy \
   --program-id "$PROGRAM_KEYPAIR" \
   --buffer "$BUFFER_KEYPAIR" \
   --max-len "$SIZE" \
-  --use-rpc \
+  ${SEND_OPTS[@]+"${SEND_OPTS[@]}"} \
   --max-sign-attempts 20 \
   --with-compute-unit-price 10000 \
   "$PROGRAM_SO"
@@ -99,4 +104,4 @@ solana program deploy \
 trap - ERR
 rm -f "$BUFFER_KEYPAIR"
 echo "배포 끝. 남은 잔액 $(solana balance "$DEPLOYER" --url "$RPC_URL")"
-solana program show "$PROGRAM_ID" --url "$RPC_URL"
+solana program show "$PROGRAM_ID" --url "$RPC_URL" --keypair "$KEYPAIR"

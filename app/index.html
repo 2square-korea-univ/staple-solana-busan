@@ -212,7 +212,7 @@
                 </tr>
                 <tr>
                   <th scope="row">아직 없는 것</th>
-                  <td>외부 감사, Pyth 가격 연동(자리만 있음), 공개 네트워크 배포</td>
+                  <td>외부 감사, Pyth 가격 연동(자리만 있음), 메인넷 배포</td>
                   <td><code>README.md</code></td>
                 </tr>
               </tbody>
@@ -230,11 +230,11 @@
           <ol class="timeline">
             <li class="timeline__slot timeline__slot--now">
               <p class="timeline__when">지금</p>
-              <p class="timeline__what">로컬 validator에서 프로그램, 테스트, 웹 앱</p>
+              <p class="timeline__what">devnet에 프로그램과 시연 금고, 공개 웹 앱</p>
             </li>
             <li class="timeline__slot">
               <p class="timeline__when">예선 직후</p>
-              <p class="timeline__what">devnet 배포와 공개 시연, Pyth 가격 연동</p>
+              <p class="timeline__what">Pyth 가격 연동</p>
             </li>
             <li class="timeline__slot">
               <p class="timeline__when">다음 단계</p>
@@ -252,7 +252,8 @@
         <div class="container run__grid">
           <div class="run__text">
             <h2 id="run-title">직접 돌려 본다</h2>
-            <p class="lead">데모 지갑이 브라우저에 임시 키를 만든다. 지갑 확장 없이 시연된다.</p>
+            <p class="lead">공개 앱은 devnet에서 돈다. 지갑 없이 금고를 읽고, devnet SOL이 든 Phantom이나 Solflare로 모의 토큰을 받아 예치와 상환을 한다.</p>
+            <p class="run__note">로컬에서는 아래 명령으로 돌린다. 데모 지갑이 브라우저에 임시 키를 만든다.</p>
             <pre class="code" aria-label="실행 명령"><code>anchor build
 bash app/scripts/localnet.sh
 cd app &amp;&amp; yarn install &amp;&amp; yarn dev</code></pre>
@@ -264,7 +265,7 @@ cd app &amp;&amp; yarn install &amp;&amp; yarn dev</code></pre>
             <div class="shot__frame" data-slot="run" data-kind="product" data-alt="앱의 첫 화면: 데모 금고 만들기" style="aspect-ratio: 1440 / 900">
               <img src="/screens/setup.webp" width="1440" height="900" alt="앱 첫 화면. 데모 금고에 등록할 mUSDC와 BPLR, 가격 유효 시간, 데모 금고 만들기 버튼" loading="lazy" />
             </div>
-            <figcaption>앱을 처음 열면 나오는 화면. 버튼 하나로 시연용 금고가 생긴다.</figcaption>
+            <figcaption>로컬에서 앱을 처음 열면 나오는 화면. 버튼 하나로 시연용 금고가 생긴다.</figcaption>
           </figure>
         </div>
       </section>
