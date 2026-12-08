@@ -138,16 +138,16 @@ pub fn rate_from(total_underlying: u64, total_units: u64) -> Option<u64> {
 /// 교환비 상승 속도 상한을 적용한다.
 ///
 /// 하락은 그대로 받는다(가치를 낮게 잡는 쪽이라 안전하다). 상승은 직전 값에서
-/// `max(직전 값, 1.0) × max_apr_bps × 경과 초 ÷ 1년`만큼까지만 받는다. 경과 시간은 1년으로 자른다.
-/// 기준을 1.0 아래로 내리지 않는 이유: 손실로 교환비가 0이나 아주 작은 값이 된 뒤에도 상한이
-/// 걸려야 하고(0에서 한 번에 뛰어오르지 못하게), 그렇다고 영영 오르지 못해서도 안 된다.
+/// `직전 값 × max_apr_bps × 경과 초 ÷ 1년`만큼까지만 받는다. 경과 시간은 1년으로 자른다.
+/// 직전 값에 비례하므로 손실로 0이 된 교환비는 오르지 않고, 아주 낮아진 교환비도 사실상 그대로다.
+/// 랜딩처가 장부를 부풀려도 그 포지션의 평가액은 늘지 않는다. 실제로 회복된 가치는 배분 담당이
+/// `deallocate`로 빼 와야 버퍼에 들어온다.
 pub fn guard_rate(old_rate: u64, new_rate: u64, elapsed_secs: i64, max_apr_bps: u32) -> u64 {
     if new_rate <= old_rate {
         return new_rate;
     }
     let elapsed = (elapsed_secs.max(0) as u64).min(SECONDS_PER_YEAR);
-    let base = old_rate.max(RATE_SCALE) as u128;
-    let growth = base * (max_apr_bps as u128) * (elapsed as u128)
+    let growth = (old_rate as u128) * (max_apr_bps as u128) * (elapsed as u128)
         / ((BPS_DENOMINATOR as u128) * (SECONDS_PER_YEAR as u128));
     let allowed = (old_rate as u128).saturating_add(growth);
     (new_rate as u128).min(allowed) as u64
@@ -163,6 +163,19 @@ pub fn units_to_cover(value: u64, total_underlying: u64, total_units: u64) -> Op
 /// 가용 유동성 안에서 뺄 수 있는 수와 in-kind로 줄 수에 쓴다.
 pub fn units_worth_at_most(value: u64, total_underlying: u64, total_units: u64) -> Option<u64> {
     mul_div(value, total_units, total_underlying as u128, Rounding::Down)
+}
+
+/// 랜딩처 장부(총 유동성, 영수증 총량)와 하한 교환비 `floor_rate`(10^12 단위) 중 높은 교환비를
+/// 같은 (총 유동성, 영수증 총량) 꼴로 돌려준다. 장부가 높으면 장부 그대로라 끝수 없이 계산된다.
+/// 같은 트랜잭션 안에서 랜딩처 교환비를 잠깐 낮춰도 그보다 낮게 세지 않게 할 때 쓴다.
+pub fn upper_book(total_underlying: u64, total_units: u64, floor_rate: u64) -> (u64, u64) {
+    let floor_side = (floor_rate as u128) * (total_units as u128);
+    let book_side = (total_underlying as u128) * (RATE_SCALE as u128);
+    if floor_side > book_side {
+        (floor_rate, RATE_SCALE)
+    } else {
+        (total_underlying, total_units)
+    }
 }
 
 /// 영수증 `units`가 랜딩처 장부 교환비로 갚을 자산 수량. `units × 총 유동성 ÷ 총 영수증`.
@@ -362,12 +375,12 @@ mod tests {
         // 하락은 그대로
         assert_eq!(guard_rate(ONE, ONE / 2, 0, 1_000), ONE / 2);
         assert_eq!(guard_rate(ONE, 0, 0, 1_000), 0);
-        // 0이나 1.0 아래에서도 1.0 기준 속도로만 오른다(0에서 한 번에 뛰지 못한다)
+        // 직전 값에 비례해서만 오른다. 0이 된 교환비는 오르지 않는다
         assert_eq!(guard_rate(0, 5 * ONE, 0, 1_000), 0);
-        assert_eq!(guard_rate(0, 5 * ONE, year, 1_000), ONE / 10);
+        assert_eq!(guard_rate(0, 5 * ONE, year, 1_000), 0);
         assert_eq!(
             guard_rate(ONE / 100, ONE, year, 1_000),
-            ONE / 100 + ONE / 10
+            ONE / 100 + ONE / 1_000
         );
         // 경과 0초나 시계가 뒤로 가면 상승을 인정하지 않는다
         assert_eq!(guard_rate(ONE, 2 * ONE, 0, 1_000), ONE);
@@ -422,6 +435,22 @@ mod tests {
                 - units_value(held - k, stored, Rounding::Down).unwrap();
             assert!(drop <= worth + 1, "shortfall {shortfall}");
         }
+    }
+
+    #[test]
+    fn upper_book_takes_the_higher_rate() {
+        // 장부 1.10 > 하한 1.05: 장부 그대로
+        assert_eq!(upper_book(1_100, 1_000, 1_050_000_000_000), (1_100, 1_000));
+        // 장부가 1.00으로 잠깐 내려가도 하한 1.05로 센다
+        assert_eq!(
+            upper_book(1_000, 1_000, 1_050_000_000_000),
+            (1_050_000_000_000, RATE_SCALE)
+        );
+        // 같으면 장부 그대로
+        assert_eq!(upper_book(1_050, 1_000, 1_050_000_000_000), (1_050, 1_000));
+        let (l, s) = upper_book(1_000, 1_000, 1_050_000_000_000);
+        assert_eq!(units_worth_at_most(105, l, s), Some(100));
+        assert_eq!(venue_units_value(100, l, s, Rounding::Down), Some(105));
     }
 
     #[test]

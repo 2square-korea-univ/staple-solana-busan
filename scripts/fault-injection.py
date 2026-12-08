@@ -277,6 +277,18 @@ FAULTS = [
          "    if new_rate <= old_rate {\n        return new_rate;\n    }\n",
          "    if old_rate == 0 || new_rate <= old_rate {\n        return new_rate;\n    }\n"),
     ]),
+    ("F40", "예치 가격에 거래 전 저장값을 하한으로 쓰지 않음(같은 트랜잭션 안의 교환비 하락으로 싸게 삼)", [
+        (f"{SRC}/venues.rs",
+         "        venue_rates.push(venue_rate.max(stored_before));\n",
+         "        venue_rates.push(venue_rate.max(vault.positions[index].rate));\n"),
+    ]),
+    ("F41", "in-kind 영수증 수에 상환 전 저장값을 하한으로 쓰지 않음(같은 트랜잭션 안의 교환비 하락으로 더 받음)", [
+        (f"{SRC}/redeem.rs",
+         "        let (total, supply) = math::upper_book(\n            snapshot.total_underlying,\n"
+         "            snapshot.total_units,\n            rates_before[index],\n        );\n",
+         "        let (total, supply) = (snapshot.total_underlying, snapshot.total_units);\n"
+         "        let _ = rates_before;\n"),
+    ]),
 ]
 
 
