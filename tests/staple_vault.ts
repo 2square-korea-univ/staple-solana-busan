@@ -258,7 +258,11 @@ describe("staple_vault", () => {
     vaultKey: PublicKey,
     amount: bigint,
     remaining: AccountMeta[],
-    options: { minAmountsOut?: bigint[]; userShare?: PublicKey } = {}
+    options: {
+      minAmountsOut?: bigint[];
+      userShare?: PublicKey;
+      shareMint?: PublicKey;
+    } = {}
   ) {
     const share = shareAsset(vaultKey);
     return program.methods
@@ -266,7 +270,7 @@ describe("staple_vault", () => {
       .accountsPartial({
         user: user.publicKey,
         vault: vaultKey,
-        shareMint: share.mint,
+        shareMint: options.shareMint ?? share.mint,
         userShare: options.userShare ?? ataOf(share, user.publicKey),
         tokenProgram: TOKEN_PROGRAM_ID,
         token2022Program: TOKEN_2022_PROGRAM_ID,
@@ -283,6 +287,7 @@ describe("staple_vault", () => {
       minAmountsOut?: bigint[];
       remaining?: AccountMeta[];
       userShare?: PublicKey;
+      shareMint?: PublicKey;
     } = {}
   ) {
     const state = await program.account.vault.fetch(vaultKey);
@@ -890,6 +895,39 @@ describe("staple_vault", () => {
       assert.equal(big(after.totalShares), big(before.totalShares));
     });
 
+    it("rejects a share mint that is not the vault's, so fake shares cannot drain the vault", async () => {
+      // 금고의 share_mint가 아닌 mint를 넘기면 그 mint의 토큰을 태우고 진짜 자산을 받아 갈 수 있다.
+      // Redeem의 `has_one = share_mint`가 막는다.
+      const fake = await newAsset(6);
+      await give(fake, mallory.publicKey, 10n ** 15n);
+      const before = await program.account.vault.fetch(vault);
+      const usdcBefore = await balanceOf(ataOf(usdc, mallory.publicKey));
+      const bplrBefore = await balanceOf(
+        ataOf(bplr, mallory.publicKey),
+        bplr.programId
+      );
+
+      await expectError(
+        redeem(mallory, vault, big(before.totalShares) - DEAD_SHARES, {
+          shareMint: fake.mint,
+          userShare: ataOf(fake, mallory.publicKey),
+        }),
+        "ConstraintHasOne"
+      );
+
+      const after = await program.account.vault.fetch(vault);
+      assert.equal(await balanceOf(ataOf(usdc, mallory.publicKey)), usdcBefore);
+      assert.equal(
+        await balanceOf(ataOf(bplr, mallory.publicKey), bplr.programId),
+        bplrBefore
+      );
+      assert.equal(big(after.totalShares), big(before.totalShares));
+      assert.deepEqual(
+        after.assets.map((slot) => big(slot.balance)),
+        before.assets.map((slot) => big(slot.balance))
+      );
+    });
+
     it("rejects redeeming more shares than the holder owns", async () => {
       const owned = await balanceOf(ataOf(shares, bob.publicKey));
       await expectFailure(redeem(bob, vault, owned + 1n));
@@ -1130,6 +1168,44 @@ describe("staple_vault", () => {
         .view();
       assert.isFalse(view.stale);
     });
+
+    it("rejects a deposit into a fresh slot while another slot's price is stale", async () => {
+      // 예치하는 자산의 가격만 새것이어도, NAV에 들어가는 다른 자산의 가격이 오래됐으면 거절한다.
+      const admin5 = Keypair.generate();
+      const user = Keypair.generate();
+      const vault5 = vaultPda(program.programId, admin5.publicKey);
+      await fund(admin5, user);
+      const held = await newAsset(6);
+      const fresh = await newAsset(6);
+      await give(held, user.publicKey, 1_000_000_000n);
+      await give(fresh, user.publicKey, 1_000_000_000n);
+      await program.methods
+        .initializeVault(MAX_AGE_SECS)
+        .accountsPartial({ admin: admin5.publicKey })
+        .signers([admin5])
+        .rpc();
+      await openAta(shareAsset(vault5), user.publicKey);
+      await registerAsset(admin5, vault5, held, { price: USD });
+      await registerAsset(admin5, vault5, fresh, { price: USD });
+      await deposit(user, vault5, held, 10_000_000n);
+
+      await sleep((MAX_AGE_SECS + 3) * 1000);
+      const setPrice = (asset: Asset) =>
+        program.methods
+          .setPrice(asset.mint, bn(USD))
+          .accountsPartial({ admin: admin5.publicKey, vault: vault5 })
+          .signers([admin5])
+          .rpc();
+      await setPrice(fresh);
+      await expectError(
+        deposit(user, vault5, fresh, 10_000_000n),
+        "StalePrice"
+      );
+
+      // 오래된 쪽 가격을 갱신하면 같은 예치가 된다
+      await setPrice(held);
+      await deposit(user, vault5, fresh, 10_000_000n);
+    });
   });
 
   // ---------------------------------------------------------------- faucet
@@ -1237,11 +1313,20 @@ describe("staple_vault", () => {
       const before = await program.account.vault.fetch(vault4);
 
       await claim(frank, toy);
-      assert.equal(await balanceOf(ataOf(toy, frank.publicKey)), 1_000_000_000n);
+      assert.equal(
+        await balanceOf(ataOf(toy, frank.publicKey)),
+        1_000_000_000n
+      );
       await expectFailure(claim(frank, toy));
-      assert.equal(await balanceOf(ataOf(toy, frank.publicKey)), 1_000_000_000n);
+      assert.equal(
+        await balanceOf(ataOf(toy, frank.publicKey)),
+        1_000_000_000n
+      );
       await claim(grace, toy);
-      assert.equal(await balanceOf(ataOf(toy, grace.publicKey)), 1_000_000_000n);
+      assert.equal(
+        await balanceOf(ataOf(toy, grace.publicKey)),
+        1_000_000_000n
+      );
 
       const record = await program.account.faucetClaim.fetch(
         claimOf(toy, frank.publicKey)

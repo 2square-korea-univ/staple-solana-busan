@@ -57,7 +57,7 @@ const ICON =
 
 export class DemoWalletAdapter extends BaseSignerWalletAdapter {
   name = DemoWalletName;
-  url = "https://github.com/2square-korea-univ/staple-solana";
+  url = "https://github.com/2square-korea-univ/staple-solana-busan";
   icon = ICON;
   readonly supportedTransactionVersions = new Set(["legacy", 0] as const);
 

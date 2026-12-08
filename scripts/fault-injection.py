@@ -146,6 +146,20 @@ FAULTS = [
          "        init,\n        payer = user,\n        space = 8 + FaucetClaim::INIT_SPACE,",
          "        init_if_needed,\n        payer = user,\n        space = 8 + FaucetClaim::INIT_SPACE,"),
     ]),
+    # F19, F20: 독립 리뷰(2026-12-08)가 테스트 47개를 그대로 통과한다고 찾은 결함
+    ("F19", "상환의 지분 mint 검사(has_one = share_mint) 제거", [
+        (f"{SRC}/lib.rs",
+         "pub struct Redeem<'info> {\n    pub user: Signer<'info>,\n    #[account(\n        mut,\n"
+         "        seeds = [VAULT_SEED, vault.admin.as_ref()],\n        bump = vault.bump,\n"
+         "        has_one = share_mint\n    )]",
+         "pub struct Redeem<'info> {\n    pub user: Signer<'info>,\n    #[account(\n        mut,\n"
+         "        seeds = [VAULT_SEED, vault.admin.as_ref()],\n        bump = vault.bump\n    )]"),
+    ]),
+    ("F20", "예치에서 다른 슬롯의 가격 유효 시간 검사 제거", [
+        (f"{SRC}/lib.rs",
+         "slot.price_is_fresh(now, vault.max_price_age_secs) && vault.prices_fresh(now),",
+         "slot.price_is_fresh(now, vault.max_price_age_secs),"),
+    ]),
 ]
 
 

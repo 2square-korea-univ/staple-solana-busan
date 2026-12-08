@@ -18,7 +18,8 @@ use crate::math::{asset_value, Rounding};
 pub struct Vault {
     /// 자산 등록, 가격 설정, 한도 설정을 할 수 있는 유일한 키.
     /// 신뢰 가정: MVP에서는 이 키가 정한 가격을 그대로 믿는다. 예치된 자산을 꺼내거나
-    /// 상환을 막는 권한은 없다.
+    /// 상환을 끄는 명령은 없다. 다만 등록할 자산을 이 키가 고르므로, 동결 권한이 있는 자산을
+    /// 등록하면 상환이 막힐 수 있다(`lib.rs`의 신뢰 가정).
     pub admin: Pubkey,
     /// STAPLE 지분 토큰 mint. mint 권한은 금고 PDA뿐이고 freeze 권한은 없다.
     pub share_mint: Pubkey,
