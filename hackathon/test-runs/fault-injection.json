@@ -1,0 +1,303 @@
+{
+  "commit": "53d2df97d6557b29f90fdeccbd40796fcf5bdf28",
+  "started_at": "2026-12-07T23:47:05+00:00",
+  "versions": {
+    "anchor": "anchor-cli 1.2.2",
+    "solana": "solana-cli 4.4.2 (src:1def29ed; feat:9fd5a0b5, client:Agave)",
+    "solana-test-validator": "solana-test-validator 4.4.2 (src:1def29ed; feat:9fd5a0b5, client:Agave)",
+    "rustc": "rustc 1.89.0 (29483883e 2025-08-04)",
+    "node": "v24.16.0"
+  },
+  "baseline": {
+    "unit_passed": 11,
+    "integration_passed": 47
+  },
+  "finished_at": "2026-12-08T00:10:58+00:00",
+  "faults": [
+    {
+      "id": "F01",
+      "title": "상환 수량을 올림",
+      "unit_failed": 2,
+      "integration_failed": 5,
+      "integration_not_run": 0,
+      "caught": true,
+      "unit_failing": [
+        "math::tests::redeem_rounds_down_and_never_exceeds_pro_rata",
+        "math::tests::redeem_never_lowers_remaining_balance_per_share"
+      ],
+      "integration_failing": [
+        "redeem › rejects minimum amounts with the wrong length or above the payout",
+        "redeem › pays every asset pro rata, rounds each payout down and never touches prices",
+        "redeem › leaves the dead shares and their backing behind when every holder exits",
+        "a vault with every slot filled › rejects a redeem that would burn shares for nothing",
+        "a vault with every slot filled › redeems all eight slots in one transaction signed by the holder alone"
+      ],
+      "seconds": 76
+    },
+    {
+      "id": "F02",
+      "title": "set_price와 set_asset_config의 관리자 검사 제거",
+      "unit_failed": 0,
+      "integration_failed": 8,
+      "integration_not_run": 0,
+      "caught": true,
+      "unit_failing": [],
+      "integration_failing": [
+        "set_price and set_asset_config › reject a signer who is not the admin",
+        "deposit › rejects a first deposit worth no more than the dead shares",
+        "deposit › mints 1 STAPLE per USD on the first deposit and locks the dead shares",
+        "deposit › rejects a zero amount and a share minimum that is not met",
+        "deposit › rejects an RWA deposit that would push its weight over the cap",
+        "nav › returns the sum of booked balances at stored prices",
+        "nav › moves when the admin updates the RWA price, and the share price follows",
+        "nav › prices a later deposit at the NAV rounded up and rounds the shares down"
+      ],
+      "seconds": 77
+    },
+    {
+      "id": "F03",
+      "title": "예치 지분 계산의 분모 NAV를 내림",
+      "unit_failed": 0,
+      "integration_failed": 1,
+      "integration_not_run": 0,
+      "caught": true,
+      "unit_failing": [],
+      "integration_failing": [
+        "nav › prices a later deposit at the NAV rounded up and rounds the shares down"
+      ],
+      "seconds": 74
+    },
+    {
+      "id": "F04",
+      "title": "예치 가치를 올림",
+      "unit_failed": 0,
+      "integration_failed": 3,
+      "integration_not_run": 0,
+      "caught": true,
+      "unit_failing": [],
+      "integration_failing": [
+        "deposit › rounding boundary: 99 units of BPLR mint nothing, 100 units mint exactly one share unit",
+        "deposit › mints shares for an RWA deposit inside its weight cap",
+        "nav › returns the sum of booked balances at stored prices"
+      ],
+      "seconds": 75
+    },
+    {
+      "id": "F05",
+      "title": "예치의 보관 계정 주소 검사 제거",
+      "unit_failed": 0,
+      "integration_failed": 5,
+      "integration_not_run": 0,
+      "caught": true,
+      "unit_failing": [],
+      "integration_failing": [
+        "deposit › rejects a token account that is not the registered reserve",
+        "nav › returns the sum of booked balances at stored prices",
+        "nav › moves when the admin updates the RWA price, and the share price follows",
+        "nav › prices a later deposit at the NAV rounded up and rounds the shares down",
+        "nav › ignores tokens sent straight to a reserve account"
+      ],
+      "seconds": 76
+    },
+    {
+      "id": "F06",
+      "title": "예치의 가격 유효 시간 검사 제거",
+      "unit_failed": 0,
+      "integration_failed": 1,
+      "integration_not_run": 0,
+      "caught": true,
+      "unit_failing": [],
+      "integration_failing": [
+        "price validity window › rejects deposits once the price is older than the window, and reports it in nav"
+      ],
+      "seconds": 77
+    },
+    {
+      "id": "F07",
+      "title": "상환의 보관 계정 주소 검사 제거",
+      "unit_failed": 0,
+      "integration_failed": 1,
+      "integration_not_run": 0,
+      "caught": true,
+      "unit_failing": [],
+      "integration_failing": [
+        "redeem › rejects a token account passed in place of a reserve"
+      ],
+      "seconds": 77
+    },
+    {
+      "id": "F08",
+      "title": "받은 수량 대신 보낸 수량을 장부에 기록",
+      "unit_failed": 0,
+      "integration_failed": 2,
+      "integration_not_run": 0,
+      "caught": true,
+      "unit_failing": [],
+      "integration_failing": [
+        "a vault with every slot filled › books only what a transfer-fee asset actually delivers",
+        "a vault with every slot filled › redeems all eight slots in one transaction signed by the holder alone"
+      ],
+      "seconds": 74
+    },
+    {
+      "id": "F09",
+      "title": "비중 한도 검사 제거",
+      "unit_failed": 0,
+      "integration_failed": 8,
+      "integration_not_run": 0,
+      "caught": true,
+      "unit_failing": [],
+      "integration_failing": [
+        "deposit › does not let a weight-capped RWA asset seed an empty vault",
+        "deposit › mints 1 STAPLE per USD on the first deposit and locks the dead shares",
+        "deposit › rounding boundary: 99 units of BPLR mint nothing, 100 units mint exactly one share unit",
+        "deposit › mints shares for an RWA deposit inside its weight cap",
+        "deposit › rejects an RWA deposit that would push its weight over the cap",
+        "nav › returns the sum of booked balances at stored prices",
+        "nav › moves when the admin updates the RWA price, and the share price follows",
+        "nav › prices a later deposit at the NAV rounded up and rounds the shares down"
+      ],
+      "seconds": 75
+    },
+    {
+      "id": "F10",
+      "title": "첫 예치에서 잠금 지분을 남기지 않음",
+      "unit_failed": 1,
+      "integration_failed": 2,
+      "integration_not_run": 0,
+      "caught": true,
+      "unit_failing": [
+        "math::tests::first_deposit_locks_dead_shares"
+      ],
+      "integration_failing": [
+        "deposit › mints 1 STAPLE per USD on the first deposit and locks the dead shares",
+        "redeem › leaves the dead shares and their backing behind when every holder exits"
+      ],
+      "seconds": 76
+    },
+    {
+      "id": "F11",
+      "title": "예치 한도 검사 제거",
+      "unit_failed": 0,
+      "integration_failed": 3,
+      "integration_not_run": 0,
+      "caught": true,
+      "unit_failing": [],
+      "integration_failing": [
+        "deposit › rejects a deposit over the asset deposit cap",
+        "nav › returns the sum of booked balances at stored prices",
+        "nav › moves when the admin updates the RWA price, and the share price follows"
+      ],
+      "seconds": 76
+    },
+    {
+      "id": "F12",
+      "title": "register_asset의 관리자 검사 제거",
+      "unit_failed": 0,
+      "integration_failed": 15,
+      "integration_not_run": 0,
+      "caught": true,
+      "unit_failing": [],
+      "integration_failing": [
+        "register_asset › rejects a signer who is not the admin",
+        "register_asset › rejects a zero price and an out-of-range weight cap",
+        "register_asset › registers mock USDC (SPL Token) and mock BPLR (Token-2022, RWA slot)",
+        "deposit › does not let a weight-capped RWA asset seed an empty vault",
+        "deposit › rounding boundary: 99 units of BPLR mint nothing, 100 units mint exactly one share unit",
+        "deposit › mints shares for an RWA deposit inside its weight cap",
+        "deposit › rejects an RWA deposit that would push its weight over the cap",
+        "nav › returns the sum of booked balances at stored prices",
+        "nav › moves when the admin updates the RWA price, and the share price follows",
+        "nav › prices a later deposit at the NAV rounded up and rounds the shares down",
+        "redeem › rejects zero shares and malformed remaining accounts",
+        "redeem › rejects minimum amounts with the wrong length or above the payout",
+        "redeem › pays every asset pro rata, rounds each payout down and never touches prices",
+        "redeem › still redeems while deposits are disabled",
+        "redeem › leaves the dead shares and their backing behind when every holder exits"
+      ],
+      "seconds": 72
+    },
+    {
+      "id": "F13",
+      "title": "상환 뒤 장부 수량을 줄이지 않음",
+      "unit_failed": 0,
+      "integration_failed": 3,
+      "integration_not_run": 0,
+      "caught": true,
+      "unit_failing": [],
+      "integration_failing": [
+        "redeem › pays every asset pro rata, rounds each payout down and never touches prices",
+        "redeem › leaves the dead shares and their backing behind when every holder exits",
+        "a vault with every slot filled › redeems all eight slots in one transaction signed by the holder alone"
+      ],
+      "seconds": 76
+    },
+    {
+      "id": "F14",
+      "title": "조회용 NAV를 올림",
+      "unit_failed": 0,
+      "integration_failed": 1,
+      "integration_not_run": 0,
+      "caught": true,
+      "unit_failing": [],
+      "integration_failing": [
+        "nav › moves when the admin updates the RWA price, and the share price follows"
+      ],
+      "seconds": 77
+    },
+    {
+      "id": "F15",
+      "title": "open_faucet의 관리자 검사 제거",
+      "unit_failed": 0,
+      "integration_failed": 3,
+      "integration_not_run": 0,
+      "caught": true,
+      "unit_failing": [],
+      "integration_failing": [
+        "faucet for demo tokens › rejects a signer who is not the admin",
+        "faucet for demo tokens › rejects a zero amount and an asset the vault does not hold",
+        "faucet for demo tokens › pays a fixed amount once per wallet and leaves the vault books alone"
+      ],
+      "seconds": 73
+    },
+    {
+      "id": "F16",
+      "title": "open_faucet의 발행 권한 검사 제거",
+      "unit_failed": 0,
+      "integration_failed": 1,
+      "integration_not_run": 0,
+      "caught": true,
+      "unit_failing": [],
+      "integration_failing": [
+        "faucet for demo tokens › refuses an asset whose mint authority is not the faucet"
+      ],
+      "seconds": 77
+    },
+    {
+      "id": "F17",
+      "title": "같은 자산의 faucet을 다시 열 수 있게 함",
+      "unit_failed": 0,
+      "integration_failed": 1,
+      "integration_not_run": 0,
+      "caught": true,
+      "unit_failing": [],
+      "integration_failing": [
+        "faucet for demo tokens › works for a Token-2022 asset and opens only once per asset"
+      ],
+      "seconds": 76
+    },
+    {
+      "id": "F18",
+      "title": "지갑당 한 번 받는 제한 제거",
+      "unit_failed": 0,
+      "integration_failed": 1,
+      "integration_not_run": 0,
+      "caught": true,
+      "unit_failing": [],
+      "integration_failing": [
+        "faucet for demo tokens › pays a fixed amount once per wallet and leaves the vault books alone"
+      ],
+      "seconds": 76
+    }
+  ]
+}

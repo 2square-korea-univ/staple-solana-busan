@@ -2,7 +2,7 @@
 
 부산 블록체인 해커톤 2026 예선 제출용. 여러 자산을 금고 하나에 맡기고 STAPLE 지분 토큰 하나로 돌려받는 Anchor 프로그램이다. 스테이블코인과 부산 실물자산(RWA) 토큰을 같은 자산 슬롯에 담는다.
 
-## 현재 상태 (2026-12-07)
+## 현재 상태 (2026-12-08)
 
 - 프로그램: `programs/staple_vault` (Anchor 1.2.2, Rust)
 - 로컬 validator(`solana-test-validator` 4.4.2)에서 배포, 테스트, 시연까지 확인
@@ -11,6 +11,7 @@
     - 이유: devnet 공식 RPC 에어드롭이 닫혀 있고(`The RPC faucet is closed on this cluster`), 웹 faucet은 사람이 직접 받아야 한다
     - 배포 명령은 로컬 시연이 쓰는 `solana program deploy`와 같고 `--url`만 바뀐다
 - 테스트: 통합 47개, 단위 11개 모두 통과
+- 결함 주입: 프로그램에 결함을 하나씩 넣은 18회 모두 테스트가 실패했다(검출). 측정 기록은 [hackathon/test-log.md](hackathon/test-log.md)
 - 시연 기록: [hackathon/demo-log.md](hackathon/demo-log.md) (스크립트가 쓴 실제 실행 결과)
 - 제출 문서: [hackathon/](hackathon/README.md)
     - [pitch-track2-solana-venture.md](hackathon/pitch-track2-solana-venture.md): 트랙 2 (Solana Venture) 소개서
@@ -102,6 +103,7 @@
     record-demo.sh  데모 영상 녹화용 시연. 준비(빌드, 테스트) 뒤 장면별 화면을 돌린다
     record-demo.ts  녹화용 화면 본문. 장면마다 핵심 값만 보여 준다
     env.sh          도구 경로 설정
+    fault-injection.py  결함 주입 측정. 결과는 hackathon/test-runs/
   hackathon/        제출 문서와 시연 기록
 ```
 
@@ -162,6 +164,20 @@ anchor build
     - 지갑이 `~/.config/solana/id.json`에 없으면 `--provider.wallet <키 파일>`을 붙인다
     - validator는 RPC 8899, faucet 9900, gossip 8801, 그 밖의 포트 8802~8852를 쓴다(`Anchor.toml`의 `[test.validator]`). gossip을 기본값 8000에 두면 같은 컴퓨터에 다른 validator가 떠 있을 때 시작하지 못한다. 시연 스크립트 두 개도 같은 포트를 쓴다
 
+- 결함 주입 (프로그램에 결함을 하나씩 넣고 위 두 테스트를 돌린다. 18회에 25분쯤)
+
+    ```sh
+    WORK="$(mktemp -d)"
+    git archive HEAD | tar -x -C "$WORK"
+    ln -s "$PWD/node_modules" "$WORK/node_modules"
+    mkdir -p "$WORK/target/deploy" && cp target/deploy/staple_vault-keypair.json "$WORK/target/deploy/"
+    python3 scripts/fault-injection.py --work "$WORK"
+    ```
+
+    - 스크립트는 따로 풀어 둔 사본의 소스만 고쳤다가 결함마다 되돌린다. 결과는 `hackathon/test-runs/`에 덮어쓴다
+    - 지갑이 `~/.config/solana/id.json`에 없으면 `--wallet <키 파일>`을 붙인다
+    - 결함 목록, 결과 표, 지난 측정과 견준 값은 [hackathon/test-log.md](hackathon/test-log.md)에 있다
+
 - 시연 (validator 시작 → 프로그램 배포 → 예치 → NAV → 상환 → 종료)
 
     ```sh
@@ -184,7 +200,7 @@ anchor build
 
 ## 시연 결과 요약
 
-[hackathon/demo-log.md](hackathon/demo-log.md)의 2026-12-07 실행에서 옮겼다. 자산은 모두 모의 토큰이다.
+[hackathon/demo-log.md](hackathon/demo-log.md)의 2026-12-08 실행에서 옮겼다. 자산은 모두 모의 토큰이다.
 
 | 단계 | 결과 |
 | --- | --- |
@@ -196,7 +212,7 @@ anchor build
 | 투자자 A가 가격 변경 시도 | 거절 `Unauthorized` |
 
 - BPLR(Busan Port Logistics Receivable)은 Token-2022로 발행했고 이름과 기호를 온체인 메타데이터에 넣었다
-- 로컬 배포 실측: 프로그램 크기 275,184바이트, 배포에 든 SOL 1.91900616 (대부분 프로그램 계정 임대료)
+- 로컬 배포 실측: 프로그램 크기 313,704바이트, 배포에 든 SOL 2.18729536 (대부분 프로그램 계정 임대료)
 - 트랜잭션별 수수료와 연산량은 hackathon/demo-log.md에 있다
 
 ## 웹 앱 (app/)

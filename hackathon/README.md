@@ -8,6 +8,7 @@
 - [pitch-track2-solana-venture.md](pitch-track2-solana-venture.md): 트랙 2 (Solana Venture) 소개서. 시장 규모와 경쟁 비교가 출처와 함께 들어 있다
 - [demo-video-script.md](demo-video-script.md): 3분 데모 영상 대본과 녹화 방법. `scripts/record-demo.sh`가 대본의 장면 순서대로 화면을 돌린다
 - [record-demo-log.md](record-demo-log.md): 녹화용 시연을 끝까지 돌린 출력 기록 (2026-12-08)
+- [test-log.md](test-log.md): 테스트와 결함 주입 측정 기록. 장표, 소개서, README, 랜딩 페이지의 테스트 수치는 여기서 옮겼다. 원본 출력은 [test-runs/](test-runs/)
 - [demo-log.md](demo-log.md): 로컬 validator 시연 기록. `scripts/demo.ts`가 쓴다
 
 ## 제출할 때 확인할 것
