@@ -25,73 +25,76 @@ export function VaultOverview({ view, now }: { view: VaultView; now: number }) {
   const chainNow = nav?.timestamp ?? now;
   const stale = nav?.stale ?? false;
 
+  const weights = vault.assets.map((slot) => {
+    const value = assetValue(slot.balance, slot.price, slot.decimals, false);
+    return navUsd > 0n ? Number((value * 10_000n) / navUsd) : 0;
+  });
+
   return (
     <section className="vault" aria-labelledby="vault-title">
       <header className="vault__head">
-        <div>
-          <h1 id="vault-title" className="vault__title">
-            금고
-          </h1>
-          <dl className="meta">
-            <div>
-              <dt>주소</dt>
-              <dd>
-                <Address value={vault.address} label="금고 주소" />
-              </dd>
-            </div>
-            <div>
-              <dt>관리자</dt>
-              <dd>
-                <Address value={vault.admin} label="관리자 주소" />
-              </dd>
-            </div>
-            <div>
-              <dt>STAPLE mint</dt>
-              <dd>
-                <Address value={vault.shareMint} label="STAPLE mint 주소" />
-              </dd>
-            </div>
-            <div>
-              <dt>가격 유효 시간</dt>
-              <dd className="mono">{duration(vault.maxPriceAgeSecs)}</dd>
-            </div>
-          </dl>
-        </div>
+        <h2 id="vault-title" className="vault__title">
+          시연 금고
+        </h2>
+        <p className="vault__lead">
+          자산 {vault.assets.length}개({mints.map((info, index) => labelFor(info, index)).join(", ")})를 담고 STAPLE을 발행한다.
+        </p>
       </header>
 
       <div className="nav-figures" aria-live="polite">
         <div className="figure-block figure-block--lead">
-          <p className="figure-block__label">NAV</p>
+          <p className="figure-block__label">금고 전체 가치 (NAV)</p>
           <p className="figure-block__value">
             <span className="figure num">{usd(navUsd)}</span>
             <span className="unit">USD</span>
           </p>
+          <p className="figure-block__note">금고에 든 자산을 지금 가격으로 모두 더한 값</p>
         </div>
         <div className="figure-block">
-          <p className="figure-block__label">STAPLE 1개</p>
+          <p className="figure-block__label">STAPLE 1개 가격</p>
           <p className="figure-block__value">
             <span className="figure figure--s num">{prettyUnits(price, 6, 6)}</span>
             <span className="unit">USD</span>
           </p>
+          <p className="figure-block__note">NAV를 발행된 STAPLE 수로 나눈 값. 예치와 상환의 기준</p>
         </div>
         <div className="figure-block">
-          <p className="figure-block__label">지분 총량</p>
+          <p className="figure-block__label">발행된 STAPLE (지분 총량)</p>
           <p className="figure-block__value">
             <span className="figure figure--s num">{shares(vault.totalShares)}</span>
             <span className="unit">STAPLE</span>
           </p>
+          <p className="figure-block__note">STAPLE 1개가 금고 지분 한 몫이다. 예치하면 늘고 상환하면 준다</p>
         </div>
-        <p className="nav-source">
-          {nav
-            ? "프로그램의 nav 명령을 시뮬레이션해서 읽은 값이다. 장부 수량 × 저장된 가격의 합, 내림."
-            : "nav 시뮬레이션을 읽지 못해 금고 계정으로 같은 식을 계산했다."}
-          {stale && <strong className="stale"> 오래된 가격이 있어 예치가 막힌다. 상환은 된다.</strong>}
-        </p>
+      </div>
+
+      <div className="mix" aria-labelledby="mix-title">
+        <h3 id="mix-title" className="mix__title">
+          자산 구성
+        </h3>
+        <div className="mix__bar" role="img" aria-label={vault.assets.map((_, index) => `${labelFor(mints[index], index)} ${(weights[index] / 100).toFixed(1)}%`).join(", ")}>
+          {vault.assets.map((slot, index) => (
+            <span
+              key={slot.mint.toBase58()}
+              className={`mix__part mix__part--${index % 4}`}
+              style={{ flexGrow: weights[index] }}
+            />
+          ))}
+        </div>
+        <ul className="mix__legend">
+          {vault.assets.map((slot, index) => (
+            <li key={slot.mint.toBase58()} className="mix__item">
+              <span className={`mix__key mix__part--${index % 4}`} aria-hidden="true" />
+              <span className="mix__symbol">{labelFor(mints[index], index)}</span>
+              <span className="mix__weight num">{(weights[index] / 100).toFixed(1)}%</span>
+            </li>
+          ))}
+        </ul>
       </div>
 
       <div className="table-wrap">
         <table className="table slots">
-          <caption className="visually-hidden">자산 슬롯: 금고가 장부로 인정한 수량과 가격</caption>
+          <caption className="table__caption">자산별 장부: 금고가 인정한 수량, 가격, 비중과 한도</caption>
           <thead>
             <tr>
               <th scope="col">자산</th>
@@ -151,6 +154,38 @@ export function VaultOverview({ view, now }: { view: VaultView; now: number }) {
           </tbody>
         </table>
       </div>
+
+      <p className="nav-source">
+        {nav
+          ? "숫자는 프로그램의 nav 명령을 시뮬레이션해서 읽었다. 장부 수량 × 저장된 가격의 합, 내림."
+          : "nav 시뮬레이션을 읽지 못해 금고 계정으로 같은 식을 계산했다."}
+        {stale && <strong className="stale"> 오래된 가격이 있어 예치가 막힌다. 상환은 된다.</strong>}
+      </p>
+
+      <dl className="meta" aria-label="금고 정보">
+        <div>
+          <dt>금고 주소</dt>
+          <dd>
+            <Address value={vault.address} label="금고 주소" />
+          </dd>
+        </div>
+        <div>
+          <dt>관리자</dt>
+          <dd>
+            <Address value={vault.admin} label="관리자 주소" />
+          </dd>
+        </div>
+        <div>
+          <dt>STAPLE mint</dt>
+          <dd>
+            <Address value={vault.shareMint} label="STAPLE mint 주소" />
+          </dd>
+        </div>
+        <div>
+          <dt>가격 유효 시간</dt>
+          <dd className="mono">{duration(vault.maxPriceAgeSecs)}</dd>
+        </div>
+      </dl>
     </section>
   );
 }

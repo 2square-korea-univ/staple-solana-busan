@@ -2,10 +2,11 @@ import { useCallback, useMemo, useState } from "react";
 import { useAnchorWallet, useConnection, useWallet } from "@solana/wallet-adapter-react";
 import { CLUSTER, IS_LOCAL, LANDING_URL, PROGRAM_ID, RPC_URL } from "../lib/config";
 import { makeProgram, readOnlyWallet } from "../lib/vault";
-import { Actions } from "./Actions";
+import { Actions, useActionTab } from "./Actions";
 import { Activity } from "./Activity";
 import { DemoTools } from "./DemoTools";
 import type { DemoWalletAdapter } from "./demoWallet";
+import { Guide, type Step } from "./Guide";
 import { Holdings } from "./Holdings";
 import {
   type ActionResult,
@@ -18,6 +19,7 @@ import {
   useVaultAdmin,
 } from "./hooks";
 import { Setup } from "./Setup";
+import { labelFor } from "./labels";
 import { VaultOverview } from "./VaultOverview";
 import { WalletMenu } from "./WalletMenu";
 
@@ -57,6 +59,14 @@ export function App({ demo }: { demo: DemoWalletAdapter }) {
   const view = vaultQuery.state.status === "ready" ? vaultQuery.state.data : null;
   const holdings = useHoldings(connection, publicKey, view?.mints ?? [], view?.vault.shareMint ?? null, refreshKey);
   const faucets = useFaucets(program, view?.vault.address ?? null, view?.mints ?? [], publicKey, refreshKey);
+  const [tab, chooseTab] = useActionTab();
+
+  // 시작 안내에서 지금 할 단계. STAPLE이 있으면 상환, 모의 토큰이 있으면 예치, 아니면 받기.
+  const step: Step =
+    publicKey && holdings ? (holdings.staple > 0n ? 2 : holdings.assets.some((amount) => amount > 0n) ? 1 : 0) : 0;
+  const tools = (inline: boolean) => (
+    <DemoTools view={view} faucets={faucets} program={program} run={run} busy={actions.busy} demo={demo} inline={inline} />
+  );
 
   return (
     <>
@@ -76,9 +86,8 @@ export function App({ demo }: { demo: DemoWalletAdapter }) {
         </div>
       </header>
 
-      {chain === "ok" && (
-        <DemoTools view={view} faucets={faucets} program={program} run={run} busy={actions.busy} demo={demo} />
-      )}
+      {/* 금고가 열리면 시연 도구는 시작 안내 1단계 안으로 들어간다. 띠는 금고를 고르거나 만드는 화면에만 둔다. */}
+      {chain === "ok" && vaultQuery.state.status === "ready" && !view && tools(false)}
 
       <main className="container main">
         {chain === "checking" && <div className="skeleton" aria-busy="true" aria-label="네트워크 확인 중" />}
@@ -138,6 +147,15 @@ export function App({ demo }: { demo: DemoWalletAdapter }) {
         )}
 
         {view && (
+          <Guide
+            current={step}
+            symbols={view.mints.map((info, index) => labelFor(info, index))}
+            faucet={tools(true)}
+            onTab={chooseTab}
+          />
+        )}
+
+        {view && (
           <div className="workspace">
             <div className="workspace__main">
               <VaultOverview view={view} now={now} />
@@ -145,6 +163,8 @@ export function App({ demo }: { demo: DemoWalletAdapter }) {
             <aside className="workspace__side">
               <Actions
                 key={publicKey?.toBase58() ?? "read-only"}
+                tab={tab}
+                onTab={chooseTab}
                 view={view}
                 program={program}
                 holdings={holdings}

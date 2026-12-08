@@ -4,6 +4,8 @@
 /* Hallmark · pre-emit critique: P4 H4 E4 S5 R4 V4 · weakest: P, a protocol page argues by showing; the argument is the rejection and the basket shown as real captures, the fee policy marked as planned */
 /* Hallmark · waive 47c · blueprint grid inside the one diagram well, nodes drawn on it · the vault's two paths are the drawn subject */
 /* Hallmark · waive 38iii · one verb 묶는다 in the hero head, rose with a drawn underline · Lumen names the verb as its signature */
+/* Hallmark · answered 67: every hit is the token ticker STAPLE inside a Hangul line; Hangul has no case, nothing sets text-transform or tracking, the capitals are the asset's name */
+/* Hallmark · reworded "로컬에서 돌려 보기" to "써 보는 순서" and "직접 돌려 본다" to "직접 써 본다" · the public devnet app is the first way in, the local commands stay below the three steps · reworded the roadmap "예선 직후: Pyth 가격 연동" into "다음 단계" with the README's list, and "지금" now names the 2026-12-08 devnet deploy */
 @import url("../styles/landing/tokens.css");
 @import url("../styles/landing/base.css");
 
@@ -123,7 +125,7 @@ code, .readout { font-family: var(--font-outlier); }
 .table code { font-size: var(--text-xs); color: var(--color-ink-2); }
 
 /* roadmap: a timeline strip */
-.timeline { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 0; padding: 0; list-style: none; border-top: var(--rule-hair) solid var(--color-rule-2); }
+.timeline { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0; padding: 0; list-style: none; border-top: var(--rule-hair) solid var(--color-rule-2); }
 .timeline__slot { position: relative; display: grid; gap: var(--space-sm); align-content: start; padding: var(--space-xl) var(--space-lg) 0 0; }
 .timeline__slot::before { content: ""; position: absolute; top: -5px; left: 0; width: 9px; height: 9px; border-radius: 50%; border: var(--rule-hair) solid var(--color-rule-2); background: var(--color-paper); }
 .timeline__slot--now::before { background: var(--color-live); border-color: var(--color-live); }
@@ -136,6 +138,10 @@ code, .readout { font-family: var(--font-outlier); }
 .run__grid { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: var(--space-2xl); align-items: center; }
 .run__text { display: grid; gap: var(--space-lg); justify-items: start; }
 .run__note { max-width: 52ch; color: var(--color-ink-2); }
+.run__steps { display: grid; gap: var(--space-sm); max-width: 52ch; margin: 0; padding: 0; list-style: none; counter-reset: run; }
+.run__steps li { position: relative; padding-left: var(--space-xl); color: var(--color-ink-2); counter-increment: run; }
+.run__steps li::before { content: counter(run); position: absolute; top: 0.1em; left: 0; display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border: var(--rule-hair) solid var(--color-rule-2); border-radius: 50%; font-size: var(--text-sm); color: var(--color-ink); }
+.run__step { display: block; font-weight: 500; color: var(--color-ink); }
 .code { width: 100%; margin: 0; padding: var(--space-md) var(--space-lg); border: var(--rule-hair) solid var(--color-rule); border-radius: var(--radius-card); background: var(--color-paper); overflow-x: auto; font: 400 var(--text-sm)/1.7 var(--font-outlier); color: var(--color-ink); }
 
 /* footer: statement */

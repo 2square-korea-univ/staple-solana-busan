@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent, type KeyboardEvent } from "react";
 import { LAMPORTS_PER_SOL, type PublicKey } from "@solana/web3.js";
 import { IS_LOCAL } from "../lib/config";
 import {
@@ -49,11 +49,24 @@ const TABS = [
   { id: "redeem", label: "상환" },
   { id: "admin", label: "관리자" },
 ] as const;
-type Tab = (typeof TABS)[number]["id"];
+export type Tab = (typeof TABS)[number]["id"];
 
 function initialTab(): Tab {
   const value = new URLSearchParams(window.location.search).get("tab");
   return TABS.some((tab) => tab.id === value) ? (value as Tab) : "deposit";
+}
+
+/** 작업 카드의 탭. 주소의 ?tab=에 남겨 새로고침해도 같은 탭이 열린다. 시작 안내의 단계 버튼도 이 탭을 바꾼다. */
+export function useActionTab(): [Tab, (next: Tab, focus?: boolean) => void] {
+  const [tab, setTab] = useState<Tab>(initialTab);
+  const choose = useCallback((next: Tab, focus = false) => {
+    setTab(next);
+    const url = new URL(window.location.href);
+    url.searchParams.set("tab", next);
+    window.history.replaceState(null, "", url);
+    if (focus) document.getElementById(`tab-${next}`)?.focus();
+  }, []);
+  return [tab, choose];
 }
 
 /** 입력 문자열을 정수 수량으로. 비었거나 잘못되면 null과 이유. */
@@ -67,22 +80,12 @@ function readAmount(text: string, decimals: number): { value: bigint | null; err
   }
 }
 
-export function Actions(props: Props) {
-  const [tab, setTab] = useState<Tab>(initialTab);
-
-  const choose = (next: Tab) => {
-    setTab(next);
-    const url = new URL(window.location.href);
-    url.searchParams.set("tab", next);
-    window.history.replaceState(null, "", url);
-  };
-
+export function Actions({ tab, onTab, ...props }: Props & { tab: Tab; onTab: (next: Tab, focus?: boolean) => void }) {
   const onKey = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
     const index = TABS.findIndex((item) => item.id === tab);
     const next = TABS[(index + (event.key === "ArrowRight" ? 1 : TABS.length - 1)) % TABS.length];
-    choose(next.id);
-    document.getElementById(`tab-${next.id}`)?.focus();
+    onTab(next.id, true);
   };
 
   return (
@@ -97,8 +100,8 @@ export function Actions(props: Props) {
             aria-selected={tab === item.id}
             aria-controls={`panel-${item.id}`}
             tabIndex={tab === item.id ? 0 : -1}
-            className="tabs__tab"
-            onClick={() => choose(item.id)}
+            className={item.id === "admin" ? "tabs__tab tabs__tab--minor" : "tabs__tab"}
+            onClick={() => onTab(item.id)}
           >
             {item.label}
           </button>
@@ -118,15 +121,17 @@ function AssetPicker({
   value,
   onChange,
   name,
+  legend = "자산",
 }: {
   view: VaultView;
   value: number;
   onChange: (index: number) => void;
   name: string;
+  legend?: string;
 }) {
   return (
     <fieldset className="seg seg--block">
-      <legend>자산</legend>
+      <legend>{legend}</legend>
       {view.vault.assets.map((slot, index) => (
         <label key={slot.mint.toBase58()} className="seg__option">
           <input type="radio" name={name} value={index} checked={value === index} onChange={() => onChange(index)} />
@@ -184,10 +189,11 @@ function DepositForm({ view, program, holdings, wallet, run, busy }: Props) {
 
   return (
     <form className="form" onSubmit={submit} noValidate>
-      <AssetPicker view={view} value={index} onChange={(next) => { setIndex(next); setText(""); }} name="deposit-asset" />
+      <p className="form__lead">자산을 넣으면 넣은 가치만큼 STAPLE을 받는다.</p>
+      <AssetPicker view={view} value={index} onChange={(next) => { setIndex(next); setText(""); }} name="deposit-asset" legend="넣을 자산" />
       <div className="field">
         <div className="field__top">
-          <label htmlFor="deposit-amount">수량</label>
+          <label htmlFor="deposit-amount">넣을 수량</label>
           {balance !== null && (
             <button type="button" className="link-button" onClick={() => setText(formatUnits(balance, slot.decimals))}>
               지갑 {prettyUnits(balance, slot.decimals, 0)} {symbol}
@@ -213,14 +219,18 @@ function DepositForm({ view, program, holdings, wallet, run, busy }: Props) {
         </p>
       </div>
 
+      <div className="receive" aria-live="polite">
+        <p className="receive__label">받을 STAPLE</p>
+        <p className="receive__value">
+          <span className="receive__figure num">{prettyUnits(preview && preview.out > 0n ? preview.out : 0n, SHARE_DECIMALS, 2)}</span>
+          <span className="unit">STAPLE</span>
+        </p>
+      </div>
+
       <dl className="preview">
         <div>
           <dt>예치 가치</dt>
           <dd className="mono">{usd(preview?.value ?? 0n)} USD</dd>
-        </div>
-        <div>
-          <dt>받을 STAPLE</dt>
-          <dd className="mono">{prettyUnits(preview && preview.out > 0n ? preview.out : 0n, SHARE_DECIMALS, 2)}</dd>
         </div>
         <div>
           <dt>예치 뒤 {symbol} 비중</dt>
@@ -235,7 +245,7 @@ function DepositForm({ view, program, holdings, wallet, run, busy }: Props) {
         <p className="notice">이 예치는 비중 한도를 넘어 프로그램이 거절한다. 보내 보면 거절 사유가 그대로 나온다.</p>
       )}
       {preview?.overCap && <p className="notice">이 예치는 자산별 예치 한도를 넘어 프로그램이 거절한다.</p>}
-      {preview?.overBalance && <p className="notice">지갑 잔액보다 많다. 로컬에서는 위의 "모의 토큰 받기"를 누른다.</p>}
+      {preview?.overBalance && <p className="notice">지갑 잔액보다 많다. 시작 안내 1단계에서 모의 토큰을 받는다.</p>}
       {!slot.depositsEnabled && <p className="notice">관리자가 이 자산의 예치를 껐다.</p>}
 
       <button type="submit" className="btn btn--primary btn--block" disabled={!wallet || amount.value === null || Boolean(busy)} aria-busy={working}>
@@ -279,10 +289,10 @@ function RedeemForm({ view, program, holdings, wallet, run, busy }: Props) {
 
   return (
     <form className="form" onSubmit={submit} noValidate>
-      <p className="hint">STAPLE을 태우면 금고의 모든 자산을 지분 비율대로 받는다. 상환은 가격을 쓰지 않는다.</p>
+      <p className="form__lead">STAPLE을 돌려주면(소각) 금고의 모든 자산을 내 지분만큼 그대로 받는다. 상환은 가격을 쓰지 않는다.</p>
       <div className="field">
         <div className="field__top">
-          <label htmlFor="redeem-amount">상환할 STAPLE</label>
+          <label htmlFor="redeem-amount">돌려줄 STAPLE</label>
           {balance !== null && (
             <button type="button" className="link-button" onClick={() => setText(formatUnits(balance, SHARE_DECIMALS))}>
               보유 {prettyUnits(balance, SHARE_DECIMALS, 2)}
@@ -308,13 +318,19 @@ function RedeemForm({ view, program, holdings, wallet, run, busy }: Props) {
         </p>
       </div>
 
+      <div className="receive" aria-live="polite">
+        <p className="receive__label">받을 자산</p>
+        <ul className="receive__list">
+          {vault.assets.map((slot, index) => (
+            <li key={slot.mint.toBase58()} className="receive__value">
+              <span className="receive__figure num">{prettyUnits(payout ? payout[index] : 0n, slot.decimals, 2)}</span>
+              <span className="unit">{labelFor(mints[index], index)}</span>
+            </li>
+          ))}
+        </ul>
+      </div>
+
       <dl className="preview">
-        {vault.assets.map((slot, index) => (
-          <div key={slot.mint.toBase58()}>
-            <dt>받을 {labelFor(mints[index], index)}</dt>
-            <dd className="mono">{prettyUnits(payout ? payout[index] : 0n, slot.decimals, 2)}</dd>
-          </div>
-        ))}
         <div>
           <dt>지금 가격으로 환산</dt>
           <dd className="mono">
