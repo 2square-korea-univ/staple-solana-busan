@@ -97,7 +97,7 @@ code, .readout { font-family: var(--font-outlier); }
 .stack__pane { position: sticky; top: calc(var(--banner-height) + var(--space-xl)); align-self: start; z-index: var(--z-sticky); display: grid; gap: var(--space-lg); justify-items: start; }
 .stack__pane .lead { max-width: 28ch; }
 .stack__items { display: grid; gap: var(--space-3xl); }
-.stack__item { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: var(--space-xl) var(--space-2xl); align-items: start; }
+.stack__item { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); grid-template-rows: auto 1fr; gap: var(--space-xl) var(--space-2xl); align-items: start; }
 .stack__item h3 { grid-column: 1; max-width: 14ch; }
 .stack__item p { grid-column: 1; color: var(--color-ink-2); max-width: 46ch; }
 .stack__item .shot { grid-column: 2; grid-row: 1 / span 2; }
