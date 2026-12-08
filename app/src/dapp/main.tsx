@@ -9,6 +9,9 @@ import { App } from "./App";
 import { DemoWalletAdapter } from "./demoWallet";
 import "./app.css";
 
+// 툴팁은 스크립트가 돌 때만 숨겨 두고 마우스나 키보드로 연다. 스크립트가 없으면 설명이 그대로 보인다.
+document.documentElement.classList.add("js");
+
 const demo = new DemoWalletAdapter();
 
 function Root() {

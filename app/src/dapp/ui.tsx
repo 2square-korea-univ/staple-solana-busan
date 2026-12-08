@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState, type ReactNode } from "react";
 import type { PublicKey } from "@solana/web3.js";
 import { explorerUrl } from "../lib/config";
 import { short } from "../lib/staple";
@@ -63,4 +63,35 @@ export function Outcome({ entry }: { entry: ActivityEntry | null }) {
 
 export function Spinner() {
   return <span className="spinner keep-motion" aria-hidden="true" />;
+}
+
+/** 설명 문장은 화면에 늘어놓지 않고 ⓘ 단추 뒤에 둔다. 마우스를 올리거나 키보드로 단추에 닿으면 열린다. */
+export function Info({ children, label = "설명", align = "start" }: { children: ReactNode; label?: string; align?: "start" | "end" }) {
+  const id = useId();
+  return (
+    <span className={align === "end" ? "tip tip--end" : "tip"}>
+      <button type="button" className="tip__btn" aria-label={label} aria-describedby={id}>
+        <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false">
+          <circle cx="8" cy="8" r="6.6" fill="none" stroke="currentColor" strokeWidth="1.3" />
+          <path d="M8 7.3v3.9" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+          <circle cx="8" cy="4.9" r="0.95" fill="currentColor" />
+        </svg>
+      </button>
+      <span role="tooltip" id={id} className="tip__body">
+        {children}
+      </span>
+    </span>
+  );
+}
+
+/** 토큰 표시. 모의 자산이라 실제 로고 대신 기호 첫 글자를 자산 색 원 안에 쓴다. */
+export function TokenMark({ symbol, tone, size = "m" }: { symbol: string; tone: number | "share"; size?: "s" | "m" | "l" }) {
+  const core = symbol.replace(/^[a-z]+(?=[A-Z])/, "");
+  const letter = (core || symbol).slice(0, 1).toUpperCase();
+  const toneClass = tone === "share" ? "token--share" : `token--${tone % 4}`;
+  return (
+    <span className={`token ${toneClass} token--${size}`} aria-hidden="true">
+      {letter}
+    </span>
+  );
 }

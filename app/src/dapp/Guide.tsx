@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { IS_LOCAL } from "../lib/config";
 import type { Tab } from "./Actions";
+import { Info } from "./ui";
 
 export type Step = 0 | 1 | 2;
 
@@ -39,29 +40,41 @@ export function Guide({
           <span className="step__no" aria-hidden="true">
             1
           </span>
-          <h2 className="step__title">모의 토큰 받기</h2>
-          <p className="step__text">faucet에서 시연용 토큰({symbols.join(", ")})을 지갑마다 한 번 받는다.</p>
-          {faucet}
+          <div className="step__body">
+            <h2 className="step__title">
+              모의 토큰 받기
+              <Info label="1단계 설명">faucet에서 시연용 토큰({symbols.join(", ")})을 지갑마다 한 번 받는다.</Info>
+            </h2>
+            {faucet}
+          </div>
         </li>
         <li className={stepClass(1)} aria-current={here(1)}>
           <span className="step__no" aria-hidden="true">
             2
           </span>
-          <h2 className="step__title">예치</h2>
-          <p className="step__text">자산을 금고에 넣고, 넣은 가치만큼 STAPLE을 받는다.</p>
-          <button type="button" className="btn btn--quiet" onClick={() => onTab("deposit", true)}>
-            예치 열기
-          </button>
+          <div className="step__body">
+            <h2 className="step__title">
+              예치
+              <Info label="2단계 설명">자산을 금고에 넣고, 넣은 가치만큼 STAPLE을 받는다.</Info>
+            </h2>
+            <button type="button" className="btn btn--quiet btn--small" onClick={() => onTab("deposit", true)}>
+              예치 열기
+            </button>
+          </div>
         </li>
         <li className={stepClass(2)} aria-current={here(2)}>
           <span className="step__no" aria-hidden="true">
             3
           </span>
-          <h2 className="step__title">상환</h2>
-          <p className="step__text">STAPLE을 돌려주고, 금고의 모든 자산을 내 지분만큼 받는다.</p>
-          <button type="button" className="btn btn--quiet" onClick={() => onTab("redeem", true)}>
-            상환 열기
-          </button>
+          <div className="step__body">
+            <h2 className="step__title">
+              상환
+              <Info label="3단계 설명" align="end">STAPLE을 돌려주고, 금고의 모든 자산을 내 지분만큼 받는다.</Info>
+            </h2>
+            <button type="button" className="btn btn--quiet btn--small" onClick={() => onTab("redeem", true)}>
+              상환 열기
+            </button>
+          </div>
         </li>
       </ol>
     </section>

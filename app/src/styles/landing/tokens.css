@@ -1,22 +1,31 @@
 :root {
   color-scheme: dark;
   --space-3xs: 2px; --space-2xs: 4px; --space-xs: 8px; --space-sm: 12px; --space-md: 16px; --space-lg: 24px; --space-xl: 40px; --space-2xl: 64px; --space-3xl: 96px; --space-4xl: 144px;
-  --text-xs: 0.8125rem; --text-sm: 0.875rem; --text-md: 1rem; --text-lg: 1.25rem; --text-xl: 1.5625rem; --text-2xl: 1.953rem; --text-3xl: 2.441rem;
-  --text-display-s: clamp(2.25rem, 4vw + 0.5rem, 3.75rem); --text-display: clamp(2.75rem, 5vw + 1rem, 5.25rem);
-  --text-section: clamp(2rem, 2.5vw + 1rem, 3.5rem); --text-title: clamp(1.25rem, 0.75vw + 0.875rem, 1.625rem); --text-lead: clamp(1.125rem, 0.35vw + 1rem, 1.375rem);
+  /* app scale, 1.2 from a 15px data size; body copy never under 14px */
+  --text-xs: 0.8125rem; --text-sm: 0.875rem; --text-md: 0.9375rem; --text-body: 1rem; --text-lg: 1.125rem; --text-xl: 1.375rem; --text-2xl: 1.75rem; --text-3xl: 2.25rem; --text-4xl: 3.25rem;
+  --text-display-s: 1.75rem; --text-display: 2.25rem; --text-section: 1.125rem; --text-title: 1rem; --text-lead: 1rem;
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1); --ease-in: cubic-bezier(0.7, 0, 0.84, 0); --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
-  --dur-micro: 120ms; --dur-short: 220ms; --dur-long: 420ms;
-  --color-error: oklch(72% 0.15 27); --color-success: oklch(76% 0.13 150);
-  --container: 1440px; --gutter: 64px; --gap-columns: 32px; --section-gap-s: 120px; --section-gap: 144px; --section-gap-l: 176px;
+  --dur-micro: 120ms; --dur-short: 200ms; --dur-long: 420ms;
+  --container: 1360px; --gutter: 40px; --gap-columns: 24px; --section-gap-s: 120px; --section-gap: 144px; --section-gap-l: 176px;
   --z-base: 1; --z-raised: 10; --z-dropdown: 100; --z-sticky: 200; --z-sticky-nav: 300; --z-modal: 400; --z-toast: 500; --z-tooltip: 600;
-  --color-paper: oklch(12.5% 0.027 290); --color-paper-2: oklch(16% 0.03 290); --color-paper-3: oklch(20% 0.032 290);
-  --color-ink: oklch(96% 0.01 300); --color-ink-2: oklch(85% 0.017 298); --color-muted: oklch(69% 0.026 295);
-  --color-rule: oklch(27% 0.034 290); --color-rule-2: oklch(36% 0.04 292); --rule-blueprint: oklch(96% 0.01 300 / 0.05);
-  --color-accent: oklch(80% 0.15 62); --color-accent-2: oklch(72% 0.15 12); --color-accent-ink: oklch(14% 0.028 290);
-  --color-live: oklch(80% 0.13 155); --color-focus: oklch(80% 0.15 62);
-  --font-display: "Instrument Serif", "Noto Serif KR", ui-serif, Georgia, serif; --font-body: "Geist", "Apple SD Gothic Neo", "Pretendard", "Malgun Gothic", ui-sans-serif, system-ui, sans-serif;
-  --font-outlier: "Geist Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
-  --radius-card: 10px; --radius-pill: 999px; --rule-hair: 1px;
-  --shadow-card: 0 28px 64px -30px oklch(4% 0.02 290 / 0.8);
-  --tracking-display: -0.015em; --display-weight: 400;
+
+  /* ground, card, well: three steps of one blue graphite; cards are lighter than the canvas, never darker */
+  --color-paper: oklch(15.5% 0.014 252); --color-paper-2: oklch(19.5% 0.017 252); --color-paper-3: oklch(23.5% 0.019 252); --color-paper-4: oklch(28% 0.02 252);
+  --color-ink: oklch(96.5% 0.006 252); --color-ink-2: oklch(86% 0.012 252); --color-muted: oklch(72% 0.016 252);
+  --color-rule: oklch(26% 0.018 252); --color-rule-2: oklch(33% 0.02 252);
+  /* one mint signal: the primary action, the selected tab, focus */
+  --color-accent: oklch(84% 0.13 168); --color-accent-2: oklch(84% 0.13 168); --color-accent-ink: oklch(18% 0.03 175);
+  --color-live: oklch(80% 0.14 158); --color-error: oklch(72% 0.16 25); --color-success: oklch(80% 0.14 158); --color-warn: oklch(83% 0.13 80);
+  --color-focus: oklch(84% 0.16 168);
+  /* one hue per asset slot, used for the token mark, the mix bar and the legend */
+  --color-series-0: oklch(72% 0.13 250); --color-series-1: oklch(82% 0.13 78); --color-series-2: oklch(74% 0.13 20); --color-series-3: oklch(78% 0.1 195);
+  --color-share: oklch(84% 0.13 168);
+
+  --font-body: "Pretendard Variable", "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-body);
+  --font-outlier: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+
+  --radius-card: 16px; --radius-well: 12px; --radius-control: 10px; --radius-pill: 999px; --rule-hair: 1px;
+  --shadow-card: 0 0 0 1px oklch(30% 0.02 252 / 0.6);
+  --tracking-display: -0.02em; --display-weight: 700;
 }

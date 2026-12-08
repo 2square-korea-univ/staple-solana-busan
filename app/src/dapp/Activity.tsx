@@ -5,7 +5,7 @@ const time = new Intl.DateTimeFormat("ko-KR", { hour: "2-digit", minute: "2-digi
 
 export function Activity({ entries }: { entries: ActivityEntry[] }) {
   return (
-    <section className="activity" aria-labelledby="activity-title">
+    <section className="card activity" aria-labelledby="activity-title">
       <h2 id="activity-title" className="panel-title">
         이 화면에서 보낸 트랜잭션
       </h2>
@@ -26,7 +26,7 @@ export function Activity({ entries }: { entries: ActivityEntry[] }) {
             <tbody>
               {entries.map((entry) => (
                 <tr key={entry.id}>
-                  <td className="mono">{time.format(entry.at)}</td>
+                  <td>{time.format(entry.at)}</td>
                   <th scope="row">{entry.label}</th>
                   <td>{entry.wallet ? <Address value={entry.wallet} /> : null}</td>
                   <td className={entry.status === "failed" ? "result result--failed" : entry.status === "done" ? "result result--done" : "result"}>
