@@ -5,16 +5,15 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>STAPLE 솔라나 멀티자산 금고</title>
     <meta name="description" content="여러 자산을 솔라나 금고 하나에 맡기고 STAPLE 토큰 하나로 보유한다. 상환하면 금고의 모든 자산을 지분 비율대로 돌려받는다." />
-    <meta name="color-scheme" content="dark" />
+    <meta name="color-scheme" content="light" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500&family=Geist+Mono:wght@400&family=Instrument+Serif&family=Noto+Serif+KR:wght@400&display=swap" rel="stylesheet" />
+    <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
+    <link href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" rel="stylesheet" />
     <link rel="stylesheet" href="./src/landing/landing.css" />
   </head>
   <body>
     <header class="nav">
-      <nav class="nav__pill" aria-label="주요 메뉴">
+      <nav class="nav__bar container" aria-label="주요 메뉴">
         <a class="wordmark" href="./" aria-label="STAPLE 처음으로">staple</a>
         <ul class="nav__links">
           <li><a href="#how">작동 방식</a></li>
@@ -23,7 +22,7 @@
           <li><a href="#trust">검증</a></li>
           <li><a href="#roadmap">로드맵</a></li>
         </ul>
-        <a class="btn btn--secondary btn--nav" href="app/">앱 열기</a>
+        <a class="btn btn--primary btn--nav" href="app/">앱 열기</a>
       </nav>
     </header>
 
@@ -31,7 +30,7 @@
       <section class="hero" aria-labelledby="hero-title">
         <div class="container hero__grid">
           <div class="hero__text">
-            <h1 id="hero-title">여러 자산을<br />STAPLE 하나로<br /><span class="verb">묶는다</span></h1>
+            <h1 id="hero-title">여러 자산을<br />STAPLE 하나로 묶는다</h1>
             <p class="lead">솔라나 금고에 맡기고, 상환하면 모든 자산을 지분 비율대로 돌려받는다.</p>
             <div class="actions">
               <a class="btn btn--primary" href="app/">앱 열기</a>
@@ -39,8 +38,8 @@
             </div>
           </div>
           <figure class="shot shot--hero">
-            <div class="shot__frame" data-slot="hero" data-kind="product" data-alt="STAPLE 앱의 금고 화면: 시작 안내 3단계, NAV, 자산 구성, 상환 미리보기" style="aspect-ratio: 1352 / 844">
-              <img src="/screens/hero-workspace.webp" width="1352" height="844" alt="STAPLE 앱 화면. 시작 안내 3단계, NAV 1,615 USD, STAPLE 1개 1.009375 USD, 자산 구성 mUSDC 61.9%와 BPLR 38.1%, 500 STAPLE 상환 미리보기로 312.50 mUSDC와 18.75 BPLR" fetchpriority="high" />
+            <div class="shot__frame" data-slot="hero" data-kind="product" data-alt="STAPLE 앱의 금고 화면: 시작 안내 3단계, NAV, 자산 구성, 상환 미리보기" style="aspect-ratio: 1400 / 1170">
+              <img src="/screens/hero-workspace.webp" width="1400" height="1170" alt="STAPLE 앱 화면. 시작 안내 3단계, NAV 1,615 USD, STAPLE 1개 1.01 USD, 자산 구성 mUSDC 61.9%와 BPLR 38.1%, 500 STAPLE 상환 미리보기로 312.50 mUSDC와 18.75 BPLR" fetchpriority="high" />
             </div>
             <figcaption>로컬 validator에서 찍은 앱 화면이다. 자산은 모두 모의 토큰이다.</figcaption>
           </figure>
@@ -112,8 +111,8 @@
               <h3>한도를 넘는 예치는 되돌아간다</h3>
               <p>BPLR은 금고 비중 40%까지 받는다. 넘으면 프로그램이 WeightCapExceeded로 거절한다.</p>
               <figure class="shot">
-                <div class="shot__frame" data-slot="rule-cap" data-kind="product" data-alt="비중 한도 초과로 거절된 예치" style="aspect-ratio: 440 / 821">
-                  <img src="/screens/stack-cap.webp" width="440" height="821" alt="예치 패널. 예치 뒤 BPLR 비중 41.2%, 한도 40%. 결과: 비중 한도 초과, WeightCapExceeded" loading="lazy" />
+                <div class="shot__frame" data-slot="rule-cap" data-kind="product" data-alt="비중 한도 초과로 거절된 예치" style="aspect-ratio: 500 / 1003">
+                  <img src="/screens/stack-cap.webp" width="500" height="1003" alt="예치 패널. 예치 뒤 BPLR 비중 41.2%, 한도 40%. 결과: 비중 한도 초과, WeightCapExceeded" loading="lazy" />
                 </div>
               </figure>
             </article>
@@ -121,8 +120,8 @@
               <h3>NAV는 누구나 다시 계산한다</h3>
               <p>장부 수량 × 저장된 가격의 합이다. 보관 계정으로 직접 보낸 토큰은 NAV를 바꾸지 못한다.</p>
               <figure class="shot">
-                <div class="shot__frame" data-slot="rule-nav" data-kind="product" data-alt="NAV와 자산 슬롯 표" style="aspect-ratio: 912 / 628">
-                  <img src="/screens/stack-nav.webp" width="912" height="628" alt="금고 화면. NAV 1,615 USD, STAPLE 1개 1.009375 USD, 자산 구성 막대, 자산별 수량, 가격, 비중과 한도" loading="lazy" />
+                <div class="shot__frame" data-slot="rule-nav" data-kind="product" data-alt="NAV와 자산 슬롯 표" style="aspect-ratio: 825 / 1672">
+                  <img src="/screens/stack-nav.webp" width="825" height="1672" alt="금고 화면. NAV 1,615 USD, STAPLE 1개 1.01 USD, 자산 구성 막대, 자산별 수량, 가격, 비중과 한도" loading="lazy" />
                 </div>
               </figure>
             </article>
@@ -130,8 +129,8 @@
               <h3>상환은 가격을 쓰지 않는다</h3>
               <p>STAPLE을 태우면 금고의 모든 자산을 지분 비율대로 받는다. 상환을 끄거나 수량을 바꾸는 관리자 명령은 없다.</p>
               <figure class="shot">
-                <div class="shot__frame" data-slot="rule-redeem" data-kind="product" data-alt="상환 완료와 받은 자산" style="aspect-ratio: 440 / 651">
-                  <img src="/screens/stack-redeem.webp" width="440" height="651" alt="상환 패널. 500 STAPLE 상환 완료, 받은 자산 312.50 mUSDC와 18.75 BPLR" loading="lazy" />
+                <div class="shot__frame" data-slot="rule-redeem" data-kind="product" data-alt="상환 완료와 받은 자산" style="aspect-ratio: 500 / 776">
+                  <img src="/screens/stack-redeem.webp" width="500" height="776" alt="상환 패널. 500 STAPLE 상환 완료, 받은 자산 312.50 mUSDC와 18.75 BPLR" loading="lazy" />
                 </div>
               </figure>
             </article>
@@ -263,8 +262,8 @@ cd app &amp;&amp; yarn install &amp;&amp; yarn dev</code></pre>
             </div>
           </div>
           <figure class="shot">
-            <div class="shot__frame" data-slot="run" data-kind="product" data-alt="앱의 첫 화면: 데모 금고 만들기" style="aspect-ratio: 1440 / 900">
-              <img src="/screens/setup.webp" width="1440" height="900" alt="앱 첫 화면. 데모 금고에 등록할 mUSDC와 BPLR, 가격 유효 시간, 데모 금고 만들기 버튼" loading="lazy" />
+            <div class="shot__frame" data-slot="run" data-kind="product" data-alt="앱의 첫 화면: 데모 금고 만들기" style="aspect-ratio: 1800 / 1125">
+              <img src="/screens/setup.webp" width="1800" height="1125" alt="앱 첫 화면. 데모 금고에 등록할 mUSDC와 BPLR, 가격 유효 시간, 데모 금고 만들기 버튼" loading="lazy" />
             </div>
             <figcaption>로컬에서 앱을 처음 열면 나오는 화면. 버튼 하나로 시연용 금고가 생긴다.</figcaption>
           </figure>
