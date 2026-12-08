@@ -7,6 +7,9 @@ skip-lint = false
 
 [programs.localnet]
 staple_vault = "B9Gvy3YbEPSicL6cxuWYXsJEjrqWde3VLLHQ8Byr7kc7"
+# 로컬 테스트 전용 모의 랜딩 프로그램. devnet·메인넷에는 올리지 않는다.
+mock_ctoken_lending = "3kyUMkYHRYChgSdYvCZ33HDTrBnUt8pgoHpFXjwRBwNn"
+mock_share_lending = "31ap7R4gxLsQqYZXDexVbMv9nXy1Qmk9EjVscXNkJToN"
 
 [provider]
 cluster = "localnet"

@@ -15,6 +15,10 @@ export const VALUE_DECIMALS = 6;
 export const SHARE_DECIMALS = 6;
 export const DEAD_SHARES = 1_000n;
 export const BPS_DENOMINATOR = 10_000n;
+/** 교환비 1.0. 교환비는 영수증 1단위가 갚을 자산 최소 단위 수 × 10^12. */
+export const RATE_SCALE = 10n ** 12n;
+/** `redeem_with_venues`의 leg 하나가 쓰는 remaining account 수. */
+export const LEG_ACCOUNTS = 8;
 
 export type VaultAccount = Awaited<
   ReturnType<Program<StapleVault>["account"]["vault"]["fetch"]>
@@ -72,6 +76,42 @@ export function faucetClaimPda(
   )[0];
 }
 
+/** 랜딩처 권한 PDA. 랜딩처 CPI에 서명하고, 중간 계정과 영수증 계정을 가진다. */
+export function venueAuthorityPda(
+  programId: PublicKey,
+  vault: PublicKey,
+  venueIndex: number
+): PublicKey {
+  return PublicKey.findProgramAddressSync(
+    [Buffer.from("venue_auth"), vault.toBuffer(), Buffer.from([venueIndex])],
+    programId
+  )[0];
+}
+
+/** 포지션 중간 토큰 계정 PDA. */
+export function stagingPda(
+  programId: PublicKey,
+  vault: PublicKey,
+  venueState: PublicKey
+): PublicKey {
+  return PublicKey.findProgramAddressSync(
+    [Buffer.from("stage"), vault.toBuffer(), venueState.toBuffer()],
+    programId
+  )[0];
+}
+
+/** cToken형 포지션의 영수증 토큰 계정 PDA. */
+export function receiptPda(
+  programId: PublicKey,
+  vault: PublicKey,
+  venueState: PublicKey
+): PublicKey {
+  return PublicKey.findProgramAddressSync(
+    [Buffer.from("receipt"), vault.toBuffer(), venueState.toBuffer()],
+    programId
+  )[0];
+}
+
 export const big = (value: BN | bigint | number): bigint =>
   typeof value === "bigint" ? value : BigInt(value.toString());
 
@@ -97,12 +137,41 @@ export function assetValue(
   return divide(amount * price, denominator, roundUp);
 }
 
-/** 프로그램의 `Vault::nav`와 같은 계산. */
+/** 프로그램의 `math::units_value`와 같은 계산. 영수증 `units`의 자산 수량. */
+export function unitsValue(
+  units: bigint,
+  rate: bigint,
+  roundUp = false
+): bigint {
+  return divide(units * rate, RATE_SCALE, roundUp);
+}
+
+/** 프로그램의 `Vault::holding`과 같은 계산. 버퍼 + 손상 표시 없는 포지션 평가액. */
+export function holdingOf(
+  vault: VaultAccount,
+  index: number,
+  roundUp = false
+): bigint {
+  let total = big(vault.assets[index].balance);
+  for (const position of vault.positions ?? []) {
+    if (position.assetIndex === index && !position.impaired) {
+      total += unitsValue(big(position.units), big(position.rate), roundUp);
+    }
+  }
+  return total;
+}
+
+/** 프로그램의 `Vault::nav`와 같은 계산. 포지션이 없으면 장부 수량 × 가격의 합. */
 export function navOf(vault: VaultAccount, roundUp = false): bigint {
   return vault.assets.reduce(
-    (sum, slot) =>
+    (sum, slot, index) =>
       sum +
-      assetValue(big(slot.balance), big(slot.price), slot.decimals, roundUp),
+      assetValue(
+        holdingOf(vault, index, roundUp),
+        big(slot.price),
+        slot.decimals,
+        roundUp
+      ),
     0n
   );
 }
@@ -116,14 +185,17 @@ export function expectedShares(vault: VaultAccount, valueIn: bigint): bigint {
   return (valueIn * totalShares) / navOf(vault, true);
 }
 
-/** 프로그램의 `math::redeem_amount`를 슬롯마다 적용한 값. */
+/** 프로그램의 `math::redeem_amount`를 슬롯마다 적용한 값. 보유량(버퍼 + 포지션) 기준. */
 export function expectedRedeem(vault: VaultAccount, shares: bigint): bigint[] {
   const totalShares = big(vault.totalShares);
-  return vault.assets.map((slot) => (big(slot.balance) * shares) / totalShares);
+  return vault.assets.map(
+    (_, index) => (holdingOf(vault, index) * shares) / totalShares
+  );
 }
 
 /**
- * `redeem`의 remaining accounts. 슬롯 순서대로 [mint, 보관 계정, 받는 계정].
+ * `redeem`의 remaining accounts. 슬롯 순서대로 [mint, 보관 계정, 받는 계정], 그 뒤에
+ * 포지션 순서대로 랜딩처 상태 계정(포지션이 없으면 없다).
  * 받는 계정은 `owner`의 연결 토큰 계정(ATA)이다. 미리 만들어 두어야 한다.
  */
 export async function redeemAccounts(
@@ -133,23 +205,39 @@ export async function redeemAccounts(
 ): Promise<AccountMeta[]> {
   const mints = vault.assets.map((slot) => slot.mint);
   const infos = await connection.getMultipleAccountsInfo(mints);
-  return vault.assets.flatMap((slot, index) => {
-    const info = infos[index];
-    if (!info) {
-      throw new Error(`mint account not found: ${slot.mint.toBase58()}`);
-    }
-    const recipient = getAssociatedTokenAddressSync(
-      slot.mint,
-      owner,
-      true,
-      info.owner
-    );
-    return [
-      { pubkey: slot.mint, isSigner: false, isWritable: false },
-      { pubkey: slot.reserve, isSigner: false, isWritable: true },
-      { pubkey: recipient, isSigner: false, isWritable: true },
-    ];
-  });
+  return vault.assets
+    .flatMap((slot, index) => {
+      const info = infos[index];
+      if (!info) {
+        throw new Error(`mint account not found: ${slot.mint.toBase58()}`);
+      }
+      const recipient = getAssociatedTokenAddressSync(
+        slot.mint,
+        owner,
+        true,
+        info.owner
+      );
+      return [
+        { pubkey: slot.mint, isSigner: false, isWritable: false },
+        { pubkey: slot.reserve, isSigner: false, isWritable: true },
+        { pubkey: recipient, isSigner: false, isWritable: true },
+      ];
+    })
+    .concat(venueStateAccounts(vault));
+}
+
+/** 포지션 순서대로 랜딩처 상태 계정. 예치·배분·상환이 교환비를 그 자리에서 읽을 때 넘긴다. */
+export function venueStateAccounts(vault: VaultAccount): AccountMeta[] {
+  return (vault.positions ?? []).map((position) => ({
+    pubkey: position.venueState,
+    isSigner: false,
+    isWritable: false,
+  }));
+}
+
+/** 16바이트 이름 필드를 문자열로. */
+export function nameOf(bytes: number[]): string {
+  return Buffer.from(bytes.filter((byte) => byte !== 0)).toString("utf8");
 }
 
 /** 정수 금액을 소수점 문자열로. 예: (1234567n, 6) → "1.234567" */

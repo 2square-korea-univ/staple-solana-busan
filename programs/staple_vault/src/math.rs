@@ -10,10 +10,17 @@
 //! | 상환 자산 수량 | 내림 | 남는 끝수는 금고(남은 보유자)에 남는다 |
 //! | 조회용 NAV | 내림 | 보여 주는 값이 실제보다 크지 않다 |
 //! | 비중 한도 검사 | 자산 가치 올림, NAV 내림 | 경계에서는 거절한다 |
+//! | 포지션 평가액(영수증 × 교환비) | NAV 방향을 따른다 | 위와 같다 |
+//! | 교환비(랜딩처 장부에서 읽기) | 내림 | 금고가 인정하는 값이 랜딩처가 갚을 값보다 크지 않다 |
+//! | 버퍼 검사 | 보유량 올림 | 경계에서는 거절한다 |
+//! | in-kind로 줄 영수증 수 | 내림 | 남는 끝수는 금고(남은 보유자)에 남는다 |
+//! | 랜딩처에서 뺄 영수증 수 | 필요량 올림, 가용량 내림 | 모자라지 않게 빼고, 랜딩처가 거절할 만큼은 빼지 않는다 |
 //!
 //! 모든 함수는 넘침이 나면 `None`을 돌려준다. 호출부가 `MathOverflow`로 바꾼다.
 
-use crate::constants::{BPS_DENOMINATOR, DEAD_SHARES, PRICE_DECIMALS, VALUE_DECIMALS};
+use crate::constants::{
+    BPS_DENOMINATOR, DEAD_SHARES, PRICE_DECIMALS, RATE_SCALE, SECONDS_PER_YEAR, VALUE_DECIMALS,
+};
 
 /// 나눗셈 끝수 처리 방향.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -105,6 +112,84 @@ pub fn share_price(nav_floor: u64, total_shares: u64) -> Option<u64> {
         return Some(ONE_SHARE);
     }
     mul_div(nav_floor, ONE_SHARE, total_shares as u128, Rounding::Down)
+}
+
+/// 영수증 `units`의 자산 수량. `units × rate ÷ 10^12`.
+/// `rate`는 영수증 1단위가 갚을 자산 최소 단위 수 × 10^12.
+pub fn units_value(units: u64, rate: u64, rounding: Rounding) -> Option<u64> {
+    mul_div(units, rate, RATE_SCALE as u128, rounding)
+}
+
+/// 랜딩처 장부(총 유동성, 영수증 총량)에서 읽은 교환비(10^12 단위), 내림.
+/// 영수증이 하나도 없으면 1.0으로 본다(그때 금고의 몫도 0이다).
+pub fn rate_from(total_underlying: u64, total_units: u64) -> Option<u64> {
+    if total_units == 0 {
+        return Some(RATE_SCALE);
+    }
+    mul_div(
+        total_underlying,
+        RATE_SCALE,
+        total_units as u128,
+        Rounding::Down,
+    )
+}
+
+/// 교환비 상승 속도 상한을 적용한다.
+///
+/// 하락은 그대로 받는다(가치를 낮게 잡는 쪽이라 안전하다). 상승은 직전 값에서
+/// `max_apr_bps × 경과 초 ÷ 1년`만큼까지만 받는다. 경과 시간은 1년으로 자른다.
+/// 직전 값이 없으면(0) 그대로 받는다.
+pub fn guard_rate(old_rate: u64, new_rate: u64, elapsed_secs: i64, max_apr_bps: u32) -> u64 {
+    if old_rate == 0 || new_rate <= old_rate {
+        return new_rate;
+    }
+    let elapsed = (elapsed_secs.max(0) as u64).min(SECONDS_PER_YEAR);
+    let growth = (old_rate as u128) * (max_apr_bps as u128) * (elapsed as u128)
+        / ((BPS_DENOMINATOR as u128) * (SECONDS_PER_YEAR as u128));
+    let allowed = (old_rate as u128).saturating_add(growth);
+    (new_rate as u128).min(allowed) as u64
+}
+
+/// 랜딩처에서 `value`만큼 이상 받으려면 태울 영수증 수. `value × 총 영수증 ÷ 총 유동성`, 올림.
+/// 랜딩처는 `영수증 × 총 유동성 ÷ 총 영수증`을 내림해 갚으므로 이만큼이면 모자라지 않다.
+pub fn units_to_cover(value: u64, total_underlying: u64, total_units: u64) -> Option<u64> {
+    mul_div(value, total_units, total_underlying as u128, Rounding::Up)
+}
+
+/// 랜딩처 가용 유동성 `available` 안에서 뺄 수 있는 최대 영수증 수, 내림.
+pub fn units_within(available: u64, total_underlying: u64, total_units: u64) -> Option<u64> {
+    mul_div(
+        available,
+        total_units,
+        total_underlying as u128,
+        Rounding::Down,
+    )
+}
+
+/// 평가 교환비로 `value` 이하의 가치가 되는 최대 영수증 수, 내림. in-kind로 줄 때 쓴다.
+pub fn units_worth_at_most(value: u64, rate: u64) -> Option<u64> {
+    mul_div(value, RATE_SCALE, rate as u128, Rounding::Down)
+}
+
+/// 가격 변동 폭 검사. `max_move_bps`가 0이면 제한 없음.
+/// `|새 가격 − 옛 가격| × 10_000 <= 옛 가격 × max_move_bps`면 `true`.
+pub fn price_move_ok(old_price: u64, new_price: u64, max_move_bps: u16) -> bool {
+    if max_move_bps == 0 {
+        return true;
+    }
+    let diff = old_price.abs_diff(new_price) as u128;
+    diff * (BPS_DENOMINATOR as u128) <= (old_price as u128) * (max_move_bps as u128)
+}
+
+/// 버퍼 검사. `idle × 10_000 >= holding_ceil × buffer_bps`면 `true`.
+pub fn buffer_ok(idle: u64, holding_ceil: u64, buffer_bps: u16) -> bool {
+    (idle as u128) * (BPS_DENOMINATOR as u128) >= (holding_ceil as u128) * (buffer_bps as u128)
+}
+
+/// 지분 1개당 보유량이 줄지 않았는지. `after × shares_before >= before × shares_after`.
+/// 지분 총량이 0이 되면 남은 보유자가 없으므로 `true`.
+pub fn per_share_not_lower(before: u64, shares_before: u64, after: u64, shares_after: u64) -> bool {
+    (after as u128) * (shares_before as u128) >= (before as u128) * (shares_after as u128)
 }
 
 #[cfg(test)]
@@ -243,5 +328,90 @@ mod tests {
         assert_eq!(share_price(0, 0), Some(1_000_000));
         assert_eq!(share_price(100_000_000, 100_000_000), Some(1_000_000));
         assert_eq!(share_price(10, 3), Some(3_333_333));
+    }
+
+    const ONE: u64 = RATE_SCALE;
+
+    #[test]
+    fn rate_is_read_from_the_venue_books_and_rounds_down() {
+        assert_eq!(rate_from(0, 0), Some(ONE));
+        assert_eq!(rate_from(105, 100), Some(1_050_000_000_000));
+        // 1/3 = 0.333… → 내림
+        assert_eq!(rate_from(1, 3), Some(333_333_333_333));
+        assert_eq!(units_value(3, 333_333_333_333, Rounding::Down), Some(0));
+        assert_eq!(units_value(3, 333_333_333_333, Rounding::Up), Some(1));
+        assert_eq!(
+            units_value(100, 1_050_000_000_000, Rounding::Down),
+            Some(105)
+        );
+    }
+
+    #[test]
+    fn rate_growth_is_capped_by_elapsed_time_and_drops_pass_through() {
+        let year = SECONDS_PER_YEAR as i64;
+        // 연 10% 상한, 1년 경과: 1.0 → 최대 1.1
+        assert_eq!(guard_rate(ONE, 2 * ONE, year, 1_000), ONE + ONE / 10);
+        // 반년이면 5%까지
+        assert_eq!(guard_rate(ONE, 2 * ONE, year / 2, 1_000), ONE + ONE / 20);
+        // 상한 안의 상승은 그대로
+        assert_eq!(guard_rate(ONE, ONE + 1, year, 1_000), ONE + 1);
+        // 하락은 그대로, 직전 값이 없으면 그대로
+        assert_eq!(guard_rate(ONE, ONE / 2, 0, 1_000), ONE / 2);
+        assert_eq!(guard_rate(0, 5 * ONE, 0, 1_000), 5 * ONE);
+        // 경과 0초나 시계가 뒤로 가면 상승을 인정하지 않는다
+        assert_eq!(guard_rate(ONE, 2 * ONE, 0, 1_000), ONE);
+        assert_eq!(guard_rate(ONE, 2 * ONE, -5, 1_000), ONE);
+        // 1년을 넘는 경과는 1년으로 자른다
+        assert_eq!(guard_rate(ONE, 3 * ONE, 10 * year, 10_000), 2 * ONE);
+        // 상한 0이면 상승을 인정하지 않는다
+        assert_eq!(guard_rate(ONE, 2 * ONE, year, 0), ONE);
+    }
+
+    #[test]
+    fn venue_withdraw_sizing_covers_the_need_and_stays_within_liquidity() {
+        // 총 유동성 105, 총 영수증 100 (교환비 1.05)
+        let (l, s) = (105u64, 100u64);
+        for need in 1..=105u64 {
+            let units = units_to_cover(need, l, s).unwrap();
+            // 랜딩처가 갚는 양(내림)이 필요량 이상
+            assert!(units * l / s >= need, "need {need}");
+            // 하나 적게 빼면 모자란다
+            assert!((units - 1) * l / s < need, "need {need}");
+        }
+        for available in 0..=105u64 {
+            let units = units_within(available, l, s).unwrap();
+            assert!(units * l / s <= available, "available {available}");
+        }
+    }
+
+    #[test]
+    fn in_kind_units_never_book_more_than_the_shortfall() {
+        // 평가 교환비 1.05, 포지션 1,000 단위. 장부 감소분 <= 모자란 양
+        let rate = 1_050_000_000_000u64;
+        let held = 1_000u64;
+        for shortfall in 1..=1_050u64 {
+            let k = units_worth_at_most(shortfall, rate).unwrap().min(held);
+            let drop = units_value(held, rate, Rounding::Down).unwrap()
+                - units_value(held - k, rate, Rounding::Down).unwrap();
+            assert!(drop <= shortfall, "shortfall {shortfall}");
+            // 남는 끝수는 영수증 1단위 가치 + 1 미만
+            assert!(shortfall - drop <= 2, "shortfall {shortfall}");
+        }
+    }
+
+    #[test]
+    fn price_move_buffer_and_per_share_checks_are_inclusive() {
+        assert!(price_move_ok(100, 101, 100));
+        assert!(price_move_ok(100, 99, 100));
+        assert!(!price_move_ok(100, 102, 100));
+        assert!(price_move_ok(100, 1_000, 0));
+        // 버퍼 20%: 20/100 통과, 19/100 거절
+        assert!(buffer_ok(20, 100, 2_000));
+        assert!(!buffer_ok(19, 100, 2_000));
+        assert!(buffer_ok(0, 0, 2_000));
+        // 지분 1개당 보유량
+        assert!(per_share_not_lower(100, 10, 90, 9));
+        assert!(!per_share_not_lower(100, 10, 89, 9));
+        assert!(per_share_not_lower(100, 10, 0, 0));
     }
 }

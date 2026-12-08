@@ -48,4 +48,56 @@ pub enum VaultError {
     MathOverflow,
     #[msg("The faucet PDA must be the mint authority of the asset")]
     FaucetNotMintAuthority,
+    #[msg("Signer is not the vault allocator")]
+    NotAllocator,
+    #[msg("Buffer ratio must be at most 10000 bps")]
+    InvalidBuffer,
+    #[msg("Rate growth limit must be greater than zero")]
+    InvalidRateLimit,
+    #[msg("Vault already holds the maximum number of venues")]
+    TooManyVenues,
+    #[msg("Vault already holds the maximum number of positions")]
+    TooManyPositions,
+    #[msg("Venue is not registered in this vault")]
+    VenueNotRegistered,
+    #[msg("Venue kind does not match this instruction or account")]
+    VenueKindMismatch,
+    #[msg("Position is already registered")]
+    PositionAlreadyRegistered,
+    #[msg("Position is not registered in this vault")]
+    PositionNotRegistered,
+    #[msg("Account does not match the registered venue or position")]
+    VenueAccountMismatch,
+    #[msg("Venue state does not belong to this asset")]
+    VenueAssetMismatch,
+    #[msg("New allocations to this venue are disabled")]
+    VenueDisabled,
+    #[msg("Position is marked impaired")]
+    PositionImpaired,
+    #[msg("Allocation would push the venue over its weight cap")]
+    VenueCapExceeded,
+    #[msg("Allocation would leave the buffer below its target")]
+    BufferBelowTarget,
+    #[msg("An exchange rate used for NAV is older than the validity window")]
+    StaleRate,
+    #[msg("Venue returned less than the booked value")]
+    VenueShortPaid,
+    #[msg("Venue changed an account it must not touch")]
+    VenueTamperedAccount,
+    #[msg("Buffer cannot pay this redeem; use redeem_with_venues")]
+    InsufficientBuffer,
+    #[msg("Buffer and venue legs cannot pay this redeem")]
+    InsufficientLiquidity,
+    #[msg("Remaining accounts must hold one venue state per position, in order")]
+    InvalidVenueStates,
+    #[msg("Remaining shareholders' holdings per share would fall")]
+    RedeemInvariantBroken,
+    #[msg("Price move exceeds the per-update limit for this asset")]
+    PriceMoveTooLarge,
+    #[msg("Name must be at most 16 bytes")]
+    InvalidName,
+    #[msg("Assets with a transfer fee cannot be sent to a venue")]
+    TransferFeeNotSupported,
+    #[msg("Position does not hold that many units")]
+    UnitsExceedPosition,
 }

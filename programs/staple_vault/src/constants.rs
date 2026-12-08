@@ -61,3 +61,50 @@ pub const MAX_ASSET_DECIMALS: u8 = 18;
 /// 비중 한도의 분모. 10_000 = 100%.
 #[constant]
 pub const BPS_DENOMINATOR: u16 = 10_000;
+
+/// 랜딩처 전용 권한 PDA seed. 전체 seed는 `["venue_auth", vault, [venue_index]]`.
+/// 랜딩처 CPI에는 금고 PDA 대신 이 PDA만 서명한다. 이 PDA가 가진 계정은 그 랜딩처의
+/// 중간 계정과 영수증 계정뿐이라, 랜딩처 프로그램이 받은 서명으로 건드릴 수 있는 범위가
+/// 그 랜딩처에 맡긴 몫으로 묶인다.
+#[constant]
+pub const VENUE_AUTH_SEED: &[u8] = b"venue_auth";
+
+/// 포지션 중간 계정 PDA seed. 전체 seed는 `["stage", vault, venue_state]`.
+/// 보관 계정 → 중간 계정 → 랜딩처 순서로 보낸다. 평소 잔액은 0이다.
+#[constant]
+pub const STAGE_SEED: &[u8] = b"stage";
+
+/// cToken형 포지션의 영수증 토큰 계정 PDA seed. 전체 seed는 `["receipt", vault, venue_state]`.
+#[constant]
+pub const RECEIPT_SEED: &[u8] = b"receipt";
+
+/// 금고 하나에 등록할 수 있는 랜딩처 수.
+#[constant]
+pub const MAX_VENUES: u8 = 4;
+
+/// 금고 하나에 둘 수 있는 포지션(자산 × 랜딩처) 수.
+#[constant]
+pub const MAX_POSITIONS: u8 = 8;
+
+/// 교환비 자릿수. 교환비는 "영수증 1단위가 갚을 자산 최소 단위 수 × 10^12"다.
+#[constant]
+pub const RATE_DECIMALS: u8 = 12;
+
+/// 교환비 1.0 = 10^12.
+pub const RATE_SCALE: u64 = 1_000_000_000_000;
+
+/// 교환비 상승 속도 상한(`max_rate_apr_bps`)의 1년. 365일.
+pub const SECONDS_PER_YEAR: u64 = 31_536_000;
+
+/// `redeem_with_venues`의 leg 하나가 쓰는 remaining account 수.
+/// `[랜딩처 프로그램, 랜딩처 상태(쓰기), 랜딩처 유동성 계정(쓰기), 영수증 mint(쓰기),
+///   포지션 영수증(쓰기), 포지션 중간 계정(쓰기), 랜딩처 권한 PDA, 상환자 영수증 계정(쓰기)]`
+#[constant]
+pub const LEG_ACCOUNTS: u8 = 8;
+
+/// 금고 이름 길이(바이트). UTF-8, 남는 자리는 0.
+#[constant]
+pub const NAME_LEN: u8 = 16;
+
+/// `initialize_vault`가 쓰는 교환비 상승 속도 상한(연 20%). 포지션이 없으면 쓰이지 않는다.
+pub const DEFAULT_MAX_RATE_APR_BPS: u32 = 2_000;

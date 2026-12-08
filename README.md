@@ -14,6 +14,7 @@
 - 로컬 validator(`solana-test-validator` 4.4.2)에서도 배포, 테스트, 시연을 확인했다
 - 남은 계획: Pyth 가격 연동, 외부 감사, 2027년 상반기 메인넷
 - 테스트: 통합 49개, 단위 11개 모두 통과
+- 브랜치 `stpl-usd-sol-baskets`: 분산 예치 달러 바스켓(staple-usd)과 SOL·LST 바스켓(staple-sol). 로컬 validator와 모의 랜딩처로만 구현·시험했고 devnet에는 올리지 않았다. 아래 "바스켓: staple-usd와 staple-sol"을 본다
 - 결함 주입: 프로그램에 결함을 하나씩 넣은 20회 모두 테스트가 실패했다(검출). 측정 기록은 [hackathon/test-log.md](hackathon/test-log.md)
 - 시연 기록: [hackathon/demo-log.md](hackathon/demo-log.md) (스크립트가 쓴 실제 실행 결과)
 - 제출 문서: [hackathon/](hackathon/README.md)
@@ -40,6 +41,32 @@
 | `nav` | 누구나 | NAV 조회(상태를 바꾸지 않음) |
 | `open_faucet` | 관리자 | 시연용: 등록된 모의 토큰의 faucet 열기. 발행 권한이 faucet PDA인 mint만 된다 |
 | `claim_faucet` | 누구나 | 시연용: faucet에서 정해진 수량 받기. 지갑당 한 번(수령 기록 PDA) |
+
+## 바스켓: staple-usd와 staple-sol
+
+브랜치 `stpl-usd-sol-baskets`에서 더했다. 설계, 신뢰 가정, 위험, 불변식은 [docs/design-usd-sol-baskets.md](docs/design-usd-sol-baskets.md)에 있다.
+
+- 같은 프로그램의 금고 인스턴스 두 개다. 관리자 키가 다르고 지분 토큰도 따로다
+    - staple-usd: 모의 USDC·USDT(SPL), PYUSD(Token-2022), USDY(이자형)를 담고 USD로 잰다. 일부를 랜딩처 세 곳(Kamino형·Save형 cToken 준비금, marginfi형 몫 은행)에 나눠 예치한다
+    - staple-sol: wSOL과 모의 JitoSOL·mSOL·INF(Token-2022)를 담고 SOL로 잰다. 가격 자리에 SOL 기준 교환비 × 10^8을 쓴다
+- 자산 보유량 = 버퍼(보관 계정 장부 수량) + 포지션 영수증 수량 × 교환비. NAV, 예치 한도, 비중 한도, 상환 몫이 모두 이 보유량을 쓴다. 포지션이 없는 금고는 전과 같다
+- 랜딩처는 로컬 모의 프로그램(`programs/mock_ctoken_lending`, `programs/mock_share_lending`)이다. 실제 프로토콜은 `programs/staple_vault/src/adapters/`에 종류를 더해 붙인다
+
+| 명령 | 누가 | 하는 일 |
+| --- | --- | --- |
+| `initialize_basket` | 누구나(관리자가 됨) | 이름, 단위(USD·SOL), 버퍼 비율, 배분 담당, 교환비 상승 속도 상한을 정해 금고 생성 |
+| `set_basket_config` | 관리자 | 배분 담당, 버퍼 비율, 교환비 상승 속도 상한 변경 |
+| `set_price_guard` | 관리자 | 자산별로 가격 한 번에 바꿀 수 있는 폭 |
+| `register_venue`, `set_venue_config` | 관리자 | 랜딩처 등록, 랜딩처 비중 상한과 예치 허용 |
+| `add_ctoken_position`, `add_share_position` | 관리자 | 자산과 랜딩처를 잇는 포지션(영수증·중간 계정) 생성 |
+| `set_position_impaired` | 관리자 | 회수가 불확실한 포지션을 NAV와 상환 몫에서 0으로 봄 |
+| `allocate`, `deallocate` | 배분 담당 | 버퍼 ↔ 랜딩처 이동. 배분은 상한과 버퍼 안에서만 |
+| `sync_position` | 누구나 | 랜딩처 교환비 읽기(오르는 쪽은 속도 상한까지) |
+| `redeem_with_venues` | 사용자 | 버퍼가 모자란 몫을 랜딩처에서 빼서 지급. 빼낼 수 없으면 cToken으로 지급(몫형은 거절) |
+
+- 시험: 바스켓 통합 테스트 31개(`tests/staple_vault_baskets.ts`), 단위 테스트 16개. 기존 통합 테스트 49개도 같이 돈다
+- 결함 주입: 기존 20개에 바스켓 결함 14개를 더한 34개. 결과는 [docs/test-runs-baskets/](docs/test-runs-baskets/)
+- 바스켓 상환은 계정이 많아 주소 조회 테이블(v0 트랜잭션)로 보낸다. 웹 앱(app/)은 아직 바스켓 명령을 쓰지 않는다
 
 ## 단위와 반올림
 
@@ -99,14 +126,20 @@
 ```text
 .
   programs/staple_vault/src/
-    lib.rs          명령 9개(시연용 faucet 2개 포함)와 계정 검증
-    state.rs        Vault, AssetSlot
-    math.rs         정수 연산과 반올림, 단위 테스트 11개
+    lib.rs          명령 20개(시연용 faucet 2개 포함)와 계정 검증
+    state.rs        Vault, AssetSlot, Venue, Position
+    math.rs         정수 연산과 반올림, 단위 테스트 16개
+    venues.rs       랜딩처·포지션 등록, 교환비 동기화, 배분과 회수
+    redeem.rs       바스켓 상환(버퍼 경로, 랜딩처 경로)
+    adapters/       랜딩처 종류별 CPI와 상태 읽기(cToken형, 몫형)
     constants.rs    단위, PDA seed, 한도
-    error.rs        오류 23개
-    events.rs       이벤트 6개
+    error.rs        오류 49개
+    events.rs       이벤트 16개
+  programs/mock_ctoken_lending/  로컬 전용 모의 랜딩처(Kamino형·Save형)
+  programs/mock_share_lending/   로컬 전용 모의 랜딩처(marginfi형)
   client/staple.ts  PDA 주소, 프로그램과 같은 계산(bigint), 상환 계정 목록
-  tests/            통합 테스트 49개 (로컬 validator)
+  tests/            통합 테스트 80개 (로컬 validator, 바스켓 31개 포함)
+  docs/             바스켓 설계 메모, 바스켓 결함 주입 결과
   scripts/
     demo-local.sh   validator 시작 → 배포 → 시연 → 종료
     demo.ts         시연 본문, hackathon/demo-log.md를 쓴다
@@ -182,7 +215,7 @@ anchor build
     WORK="$(mktemp -d)"
     git archive HEAD | tar -x -C "$WORK"
     ln -s "$PWD/node_modules" "$WORK/node_modules"
-    mkdir -p "$WORK/target/deploy" && cp target/deploy/staple_vault-keypair.json "$WORK/target/deploy/"
+    mkdir -p "$WORK/target/deploy" && cp target/deploy/*-keypair.json "$WORK/target/deploy/"
     python3 scripts/fault-injection.py --work "$WORK"
     ```
 

@@ -24,6 +24,9 @@ custom-panic = []
 [dependencies]
 anchor-lang = "1.2.2"
 anchor-spl = "1.2.2"
+# 로컬 모의 랜딩 프로그램의 CPI 클라이언트와 계정 배치. 어댑터(`src/adapters/`)만 쓴다.
+mock_ctoken_lending = { path = "../mock_ctoken_lending", features = ["cpi"] }
+mock_share_lending = { path = "../mock_share_lending", features = ["cpi"] }
 
 
 [lints.rust]

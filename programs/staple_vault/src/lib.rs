@@ -11,6 +11,14 @@
 //! 5. 시연용: 관리자가 모의 토큰 faucet을 열고(`open_faucet`), 누구나 지갑당 한 번 받는다
 //!    (`claim_faucet`). 금고 회계와는 관계가 없다.
 //!
+//! 바스켓(staple-usd, staple-sol)
+//! - `initialize_basket`으로 이름, 단위 자산(USD·SOL), 버퍼 비율, 배분 담당 키를 정해 만든다.
+//! - 관리자가 랜딩처와 포지션을 등록하고(`register_venue`, `add_*_position`), 배분 담당이
+//!   버퍼와 포지션 사이로 자금을 옮긴다(`allocate`, `deallocate`). 누구나 교환비를 동기화한다.
+//! - NAV와 상환 몫은 버퍼 + 포지션 평가액(영수증 × 교환비)이다. 버퍼가 모자라면
+//!   `redeem_with_venues`가 랜딩처에서 빼서 주고, 출금이 막히면 영수증으로 준다.
+//! - 설계와 위험은 `docs/design-usd-sol-baskets.md`에 있다.
+//!
 //! 단위
 //! - 가격: 토큰 1개의 USD 값 × 10^8
 //! - 가치·NAV: USD × 10^6
@@ -41,20 +49,24 @@ use anchor_lang::prelude::*;
 use anchor_spl::token::Token;
 use anchor_spl::token_2022::Token2022;
 use anchor_spl::token_interface::{
-    self, Burn, Mint, MintTo, TokenAccount, TokenInterface, TransferChecked,
+    self, Mint, MintTo, TokenAccount, TokenInterface, TransferChecked,
 };
 
+pub mod adapters;
 pub mod constants;
 pub mod error;
 pub mod events;
 pub mod math;
+pub mod redeem;
 pub mod state;
+pub mod venues;
 
 use constants::*;
 use error::VaultError;
 use events::*;
 use math::Rounding;
-use state::{AssetSlot, Faucet, FaucetClaim, Vault};
+use state::{AssetSlot, Faucet, FaucetClaim, Numeraire, Vault, VenueKind};
+use venues::*;
 
 declare_id!("B9Gvy3YbEPSicL6cxuWYXsJEjrqWde3VLLHQ8Byr7kc7");
 
@@ -70,19 +82,78 @@ pub mod staple_vault {
     pub fn initialize_vault(ctx: Context<InitializeVault>, max_price_age_secs: u32) -> Result<()> {
         require!(max_price_age_secs > 0, VaultError::InvalidPriceAge);
 
-        let vault = &mut ctx.accounts.vault;
-        vault.admin = ctx.accounts.admin.key();
-        vault.share_mint = ctx.accounts.share_mint.key();
-        vault.total_shares = 0;
-        vault.max_price_age_secs = max_price_age_secs;
-        vault.bump = ctx.bumps.vault;
-        vault.assets = Vec::new();
+        let admin = ctx.accounts.admin.key();
+        init_vault(
+            ctx,
+            BasketParams {
+                max_price_age_secs,
+                name: "STAPLE".to_string(),
+                numeraire: Numeraire::Usd,
+                allocator: admin,
+                buffer_bps: 0,
+                max_rate_apr_bps: DEFAULT_MAX_RATE_APR_BPS,
+            },
+        )
+    }
 
-        emit!(VaultInitialized {
+    /// 바스켓 금고를 만든다. `initialize_vault`와 같은 계정을 쓰고 바스켓 설정을 함께 받는다.
+    ///
+    /// - `params.name`: 금고·지분 토큰 이름(16바이트 이하). 예: `staple-usd`, `staple-sol`.
+    /// - `params.numeraire`: 가격과 NAV의 단위 자산. 계산은 같고 표시만 다르다.
+    /// - `params.allocator`: `allocate`·`deallocate`를 부를 키.
+    /// - `params.buffer_bps`: 자산마다 버퍼로 남길 비율, 0~10_000.
+    /// - `params.max_rate_apr_bps`: 교환비 상승을 인정하는 속도 상한(연 bps), 0보다 커야 한다.
+    pub fn initialize_basket(ctx: Context<InitializeVault>, params: BasketParams) -> Result<()> {
+        require!(params.max_price_age_secs > 0, VaultError::InvalidPriceAge);
+        require!(
+            params.buffer_bps <= BPS_DENOMINATOR,
+            VaultError::InvalidBuffer
+        );
+        require!(params.max_rate_apr_bps > 0, VaultError::InvalidRateLimit);
+        init_vault(ctx, params)
+    }
+
+    /// 배분 담당 키, 버퍼 비율, 교환비 상승 속도 상한을 바꾼다. 관리자만 부른다.
+    ///
+    /// 버퍼를 올려도 이미 나간 배분은 그대로다. 다음 `allocate`부터 검사한다.
+    pub fn set_basket_config(
+        ctx: Context<AdminOnly>,
+        allocator: Pubkey,
+        buffer_bps: u16,
+        max_rate_apr_bps: u32,
+    ) -> Result<()> {
+        require!(buffer_bps <= BPS_DENOMINATOR, VaultError::InvalidBuffer);
+        require!(max_rate_apr_bps > 0, VaultError::InvalidRateLimit);
+        let vault = &mut ctx.accounts.vault;
+        vault.allocator = allocator;
+        vault.buffer_bps = buffer_bps;
+        vault.max_rate_apr_bps = max_rate_apr_bps;
+        emit!(BasketConfigured {
             vault: vault.key(),
-            admin: vault.admin,
-            share_mint: vault.share_mint,
-            max_price_age_secs,
+            name: vault.name,
+            allocator,
+            buffer_bps,
+            max_rate_apr_bps,
+        });
+        Ok(())
+    }
+
+    /// 자산 하나의 `set_price` 한 번 변동 폭 상한(bps)을 정한다. 0이면 제한 없음. 관리자만 부른다.
+    ///
+    /// USDY 같은 이자형 스테이블과 LST는 가격(교환비)이 천천히 오른다. 이 상한은 잘못 쓴
+    /// 가격 한 번을 막는다. 여러 번 나눠 바꾸는 것은 막지 못한다(관리자 신뢰 가정).
+    pub fn set_price_guard(ctx: Context<AdminOnly>, mint: Pubkey, max_move_bps: u16) -> Result<()> {
+        require!(
+            max_move_bps <= BPS_DENOMINATOR,
+            VaultError::InvalidWeightCap
+        );
+        let vault = &mut ctx.accounts.vault;
+        let index = vault.slot_index(&mint)?;
+        vault.max_price_move_bps[index] = max_move_bps;
+        emit!(PriceGuardUpdated {
+            vault: vault.key(),
+            mint,
+            max_price_move_bps: max_move_bps,
         });
         Ok(())
     }
@@ -153,7 +224,8 @@ pub mod staple_vault {
     /// - `mint`: 가격을 바꿀 자산.
     /// - `price`: 토큰 1개의 USD 값 × 10^8. 0은 거절한다.
     ///
-    /// 가격 변화 폭에는 제한이 없다(신뢰 가정). 갱신 시각은 체인 시계로 기록한다.
+    /// 가격 변화 폭은 `set_price_guard`로 정한 상한까지다(기본은 제한 없음, 신뢰 가정).
+    /// 갱신 시각은 체인 시계로 기록한다.
     pub fn set_price(ctx: Context<AdminOnly>, mint: Pubkey, price: u64) -> Result<()> {
         require!(price > 0, VaultError::ZeroPrice);
 
@@ -161,6 +233,14 @@ pub mod staple_vault {
         let vault_key = vault.key();
         let index = vault.slot_index(&mint)?;
         let now = Clock::get()?.unix_timestamp;
+        require!(
+            math::price_move_ok(
+                vault.assets[index].price,
+                price,
+                vault.max_price_move_bps[index]
+            ),
+            VaultError::PriceMoveTooLarge
+        );
 
         let slot = &mut vault.assets[index];
         let old_price = slot.price;
@@ -223,11 +303,28 @@ pub mod staple_vault {
     /// 예치 가치는 보관 계정에 실제로 들어온 수량으로 계산한다. 전송 수수료가 붙는
     /// Token-2022 자산은 수수료를 뺀 수량만 인정된다.
     ///
-    /// NAV에 들어가는 가격이 하나라도 유효 시간을 넘겼으면 거절한다.
-    pub fn deposit(ctx: Context<Deposit>, amount: u64, min_shares_out: u64) -> Result<()> {
+    /// NAV에 들어가는 가격이나 교환비가 하나라도 유효 시간을 넘겼으면 거절한다.
+    ///
+    /// 포지션이 있는 금고: NAV와 한도는 버퍼 + 포지션 평가액으로 잰다. remaining accounts에
+    /// 포지션 순서대로 랜딩처 상태 계정을 넣으면 교환비를 그 자리에서 동기화한다. 비우면
+    /// 저장된 교환비가 유효 시간 안이어야 한다. 포지션이 없으면 remaining accounts는 비운다.
+    pub fn deposit<'info>(
+        ctx: Context<'info, Deposit<'info>>,
+        amount: u64,
+        min_shares_out: u64,
+    ) -> Result<()> {
         require!(amount > 0, VaultError::ZeroAmount);
 
         let now = Clock::get()?.unix_timestamp;
+        if !ctx.remaining_accounts.is_empty() {
+            let vault_key = ctx.accounts.vault.key();
+            sync_all(
+                &mut ctx.accounts.vault,
+                vault_key,
+                ctx.remaining_accounts,
+                now,
+            )?;
+        }
         let vault = &ctx.accounts.vault;
         let mint_key = ctx.accounts.asset_mint.key();
         let index = vault.slot_index(&mint_key)?;
@@ -243,6 +340,7 @@ pub mod staple_vault {
             slot.price_is_fresh(now, vault.max_price_age_secs) && vault.prices_fresh(now),
             VaultError::StalePrice
         );
+        require!(vault.rates_fresh(now), VaultError::StaleRate);
 
         let price = slot.price;
         let decimals = slot.decimals;
@@ -295,13 +393,20 @@ pub mod staple_vault {
             .balance
             .checked_add(received)
             .ok_or(VaultError::MathOverflow)?;
+        let deposit_cap = slot.deposit_cap;
+        let max_weight_bps = slot.max_weight_bps;
+        // 한도는 버퍼만이 아니라 랜딩처에 나간 몫까지 더한 보유량으로 잰다.
         require!(
-            slot.balance <= slot.deposit_cap,
+            vault.holding(index, Rounding::Down)? <= deposit_cap,
             VaultError::DepositCapExceeded
         );
-        let max_weight_bps = slot.max_weight_bps;
-        let slot_value_ceil = math::asset_value(slot.balance, price, decimals, Rounding::Up)
-            .ok_or(VaultError::MathOverflow)?;
+        let slot_value_ceil = math::asset_value(
+            vault.holding(index, Rounding::Up)?,
+            price,
+            decimals,
+            Rounding::Up,
+        )
+        .ok_or(VaultError::MathOverflow)?;
 
         let nav_after = vault.nav(Rounding::Down)?;
         require!(
@@ -353,106 +458,105 @@ pub mod staple_vault {
         shares: u64,
         min_amounts_out: Vec<u64>,
     ) -> Result<()> {
-        require!(shares > 0, VaultError::ZeroAmount);
+        redeem::redeem_core(ctx, shares, min_amounts_out, false)
+    }
 
-        let vault = &ctx.accounts.vault;
-        let slot_count = vault.assets.len();
-        require!(
-            ctx.remaining_accounts.len() == slot_count * 3,
-            VaultError::InvalidRemainingAccounts
-        );
-        require!(
-            min_amounts_out.is_empty() || min_amounts_out.len() == slot_count,
-            VaultError::InvalidMinAmounts
-        );
+    /// `redeem`과 같은 몫을 주되, 버퍼가 모자라면 랜딩처에서 빼서 준다.
+    ///
+    /// - `shares`, `min_amounts_out`: `redeem`과 같다. 하한은 현금과 in-kind 영수증의 장부
+    ///   가치를 더한 값과 견준다.
+    ///
+    /// remaining accounts: `redeem`의 계정 뒤에 leg마다 `LEG_ACCOUNTS`개(순서는 `constants.rs`).
+    /// leg는 버퍼가 모자란 자산의 포지션만 넣으면 된다. 랜딩처 가용 유동성이 모자라면 남은
+    /// 몫을 그 처의 영수증 토큰으로 상환자 영수증 계정에 넘긴다(옮길 수 있는 영수증만).
+    /// 랜딩처 출금 반올림 손실은 상환자 몫에서 뺀다. 그래도 모자라면 `InsufficientLiquidity`.
+    pub fn redeem_with_venues<'info>(
+        ctx: Context<'info, Redeem<'info>>,
+        shares: u64,
+        min_amounts_out: Vec<u64>,
+    ) -> Result<()> {
+        redeem::redeem_core(ctx, shares, min_amounts_out, true)
+    }
 
-        let total_shares = vault.total_shares;
-        let mut amounts_out: Vec<u64> = Vec::with_capacity(slot_count);
-        for slot in vault.assets.iter() {
-            let amount = math::redeem_amount(slot.balance, shares, total_shares)
-                .ok_or(VaultError::MathOverflow)?;
-            amounts_out.push(amount);
-        }
-        require!(
-            amounts_out.iter().any(|amount| *amount > 0),
-            VaultError::NothingToRedeem
-        );
-        for (amount, minimum) in amounts_out.iter().zip(min_amounts_out.iter()) {
-            require!(amount >= minimum, VaultError::SlippageExceeded);
-        }
+    /// 랜딩처를 등록한다. 관리자만 부른다.
+    ///
+    /// - `kind`: 랜딩처 종류. 프로그램 ID와 계정 배치를 정한다.
+    /// - `max_weight_bps`: 이 처에 둘 가치 ÷ NAV의 상한, 1~10_000.
+    /// - `label`: 표시용 이름(16바이트 이하).
+    ///
+    /// 신뢰 가정: 관리자가 고른 랜딩처 프로그램을 믿는다. 그 처에 보낸 자금은 그 프로그램이
+    /// 잃을 수 있다. 피해는 상한으로 묶인다.
+    pub fn register_venue(
+        ctx: Context<AdminOnly>,
+        kind: VenueKind,
+        max_weight_bps: u16,
+        label: String,
+    ) -> Result<()> {
+        venues::register_venue(ctx, kind, max_weight_bps, label)
+    }
 
-        token_interface::burn(
-            CpiContext::new(
-                ctx.accounts.token_program.key(),
-                Burn {
-                    mint: ctx.accounts.share_mint.to_account_info(),
-                    from: ctx.accounts.user_share.to_account_info(),
-                    authority: ctx.accounts.user.to_account_info(),
-                },
-            ),
-            shares,
-        )?;
+    /// 랜딩처 상한과 새 배분 허용 여부를 바꾼다. 관리자만 부른다. 회수와 상환에는 영향이 없다.
+    pub fn set_venue_config(
+        ctx: Context<AdminOnly>,
+        venue_index: u8,
+        max_weight_bps: u16,
+        deposits_enabled: bool,
+    ) -> Result<()> {
+        venues::set_venue_config(ctx, venue_index, max_weight_bps, deposits_enabled)
+    }
 
-        let vault = &mut ctx.accounts.vault;
-        vault.total_shares = total_shares
-            .checked_sub(shares)
-            .ok_or(VaultError::MathOverflow)?;
-        for (slot, amount) in vault.assets.iter_mut().zip(amounts_out.iter()) {
-            slot.balance = slot
-                .balance
-                .checked_sub(*amount)
-                .ok_or(VaultError::MathOverflow)?;
-        }
+    /// cToken형 랜딩처(준비금)에 자산 하나의 포지션을 연다. 관리자만 부른다.
+    /// 영수증 계정과 중간 계정을 랜딩처 권한 PDA 소유로 만든다.
+    pub fn add_ctoken_position(ctx: Context<AddCTokenPosition>, venue_index: u8) -> Result<()> {
+        venues::add_ctoken_position(ctx, venue_index)
+    }
 
-        let signer_seeds: &[&[u8]] = &[VAULT_SEED, vault.admin.as_ref(), &[vault.bump]];
-        for (index, accounts) in ctx.remaining_accounts.chunks_exact(3).enumerate() {
-            let slot = &vault.assets[index];
-            let mint_info = &accounts[0];
-            let reserve_info = &accounts[1];
-            let recipient_info = &accounts[2];
+    /// 몫형 랜딩처(은행)에 자산 하나의 포지션을 연다. 관리자만 부른다.
+    /// 랜딩처 프로그램에 랜딩처 권한 PDA 소유의 대출 계정을 만든다.
+    pub fn add_share_position(ctx: Context<AddSharePosition>, venue_index: u8) -> Result<()> {
+        venues::add_share_position(ctx, venue_index)
+    }
 
-            require_keys_eq!(mint_info.key(), slot.mint, VaultError::SlotAccountMismatch);
-            require_keys_eq!(
-                reserve_info.key(),
-                slot.reserve,
-                VaultError::SlotAccountMismatch
-            );
+    /// 포지션의 교환비를 랜딩처 장부에서 읽어 갱신한다. 누구나 부른다.
+    ///
+    /// 하락은 바로 반영하고, 상승은 직전 동기화 뒤 경과 시간 × `max_rate_apr_bps`까지만 반영한다.
+    pub fn sync_position(ctx: Context<SyncPosition>, position_index: u8) -> Result<()> {
+        venues::sync(ctx, position_index)
+    }
 
-            let amount = amounts_out[index];
-            if amount == 0 {
-                continue;
-            }
+    /// 포지션 손상 표시를 켜거나 끈다. 관리자만 부른다.
+    ///
+    /// 표시된 포지션은 NAV와 상환 몫에서 0으로 보고, 새 배분과 상환 leg에서 뺀다. 해킹처럼
+    /// 회수가 불확실할 때 먼저 상환하는 사람이 장부가로 버퍼를 가져가는 것을 막는다.
+    /// 신뢰 가정: 가격을 쓰는 권한과 같은 수준으로 NAV를 움직인다.
+    pub fn set_position_impaired(
+        ctx: Context<AdminOnly>,
+        position_index: u8,
+        impaired: bool,
+    ) -> Result<()> {
+        venues::set_position_impaired(ctx, position_index, impaired)
+    }
 
-            // 자산 mint를 소유한 토큰 프로그램으로 보낸다. 등록할 때 두 프로그램 중 하나임을 확인했다.
-            let token_program_id = if *mint_info.owner == ctx.accounts.token_2022_program.key() {
-                ctx.accounts.token_2022_program.key()
-            } else {
-                ctx.accounts.token_program.key()
-            };
-            token_interface::transfer_checked(
-                CpiContext::new_with_signer(
-                    token_program_id,
-                    TransferChecked {
-                        from: reserve_info.clone(),
-                        mint: mint_info.clone(),
-                        to: recipient_info.clone(),
-                        authority: vault.to_account_info(),
-                    },
-                    &[signer_seeds],
-                ),
-                amount,
-                slot.decimals,
-            )?;
-        }
+    /// 버퍼에서 포지션으로 `amount`(자산 최소 단위)를 옮긴다. 배분 담당만 부른다.
+    ///
+    /// 뒤에 처별 상한, 자산별 버퍼, 받은 영수증의 장부 가치를 검사한다.
+    /// remaining accounts에 포지션 순서대로 상태 계정을 넣으면 모든 교환비를 그 자리에서 읽는다.
+    pub fn allocate<'info>(
+        ctx: Context<'info, VenueOp<'info>>,
+        position_index: u8,
+        amount: u64,
+    ) -> Result<()> {
+        venues::allocate(ctx, position_index, amount)
+    }
 
-        emit!(Redeemed {
-            vault: vault.key(),
-            user: ctx.accounts.user.key(),
-            shares_in: shares,
-            total_shares: vault.total_shares,
-            amounts_out,
-        });
-        Ok(())
+    /// 포지션의 영수증 `units`를 돌려주고 받은 자산을 버퍼에 넣는다. 배분 담당만 부른다.
+    /// 랜딩처 예치가 꺼져 있거나 포지션이 손상 표시돼 있어도 된다.
+    pub fn deallocate<'info>(
+        ctx: Context<'info, VenueOp<'info>>,
+        position_index: u8,
+        units: u64,
+    ) -> Result<()> {
+        venues::deallocate(ctx, position_index, units)
     }
 
     /// 시연용 모의 토큰 faucet을 연다. 관리자만 부른다.
@@ -515,21 +619,28 @@ pub mod staple_vault {
 
     /// NAV를 계산해 돌려준다. 상태를 바꾸지 않으므로 시뮬레이션으로 부르면 된다.
     ///
-    /// 장부 수량 × 저장된 가격의 합이고 내림한다. 가격이 유효 시간을 넘겼어도 계산은
-    /// 하고 `stale`로 알린다.
+    /// 보유량(버퍼 + 저장된 교환비로 잰 포지션) × 저장된 가격의 합이고 내림한다. 가격이나
+    /// 교환비가 유효 시간을 넘겼어도 계산은 하고 `stale`로 알린다.
     pub fn nav(ctx: Context<ViewNav>) -> Result<NavView> {
         let vault = &ctx.accounts.vault;
         let now = Clock::get()?.unix_timestamp;
         let nav_usd = vault.nav(Rounding::Down)?;
         let share_price_usd =
             math::share_price(nav_usd, vault.total_shares).ok_or(VaultError::MathOverflow)?;
+        let mut deployed_usd: u64 = 0;
+        for venue_index in 0..vault.venues.len() {
+            deployed_usd = deployed_usd
+                .checked_add(venue_value(vault, venue_index as u8, Rounding::Down)?)
+                .ok_or(VaultError::MathOverflow)?;
+        }
 
         Ok(NavView {
             nav_usd,
             total_shares: vault.total_shares,
             share_price_usd,
-            stale: !vault.prices_fresh(now),
+            stale: !vault.prices_fresh(now) || !vault.rates_fresh(now),
             timestamp: now,
+            deployed_usd,
         })
     }
 }
@@ -558,10 +669,67 @@ pub struct NavView {
     pub total_shares: u64,
     /// STAPLE 1개의 USD 값 × 10^6, 내림. 지분이 없으면 1_000_000.
     pub share_price_usd: u64,
-    /// NAV에 들어간 가격 중 유효 시간을 넘긴 것이 있으면 `true`.
+    /// NAV에 들어간 가격이나 교환비 중 유효 시간을 넘긴 것이 있으면 `true`.
     pub stale: bool,
     /// 계산에 쓴 체인 시각(Unix 초).
     pub timestamp: i64,
+    /// NAV 가운데 랜딩처에 나가 있는 가치(단위 자산 × 10^6), 내림. 손상 표시 포지션은 0.
+    pub deployed_usd: u64,
+}
+
+/// `initialize_basket` 입력. `initialize_vault`는 이름 `STAPLE`, USD, 버퍼 0, 배분 담당 = 관리자.
+#[derive(AnchorSerialize, AnchorDeserialize, Clone)]
+pub struct BasketParams {
+    /// 가격·교환비 유효 시간(초). 0은 거절한다.
+    pub max_price_age_secs: u32,
+    /// 금고·지분 토큰 이름. UTF-8 16바이트 이하.
+    pub name: String,
+    /// 가격과 NAV의 단위 자산.
+    pub numeraire: Numeraire,
+    /// `allocate`·`deallocate`를 부를 키.
+    pub allocator: Pubkey,
+    /// 자산마다 버퍼로 남길 비율(bps).
+    pub buffer_bps: u16,
+    /// 교환비 상승을 인정하는 속도 상한(연 bps).
+    pub max_rate_apr_bps: u32,
+}
+
+/// 금고 계정을 채운다. `initialize_vault`와 `initialize_basket`이 같이 쓴다.
+fn init_vault(ctx: Context<InitializeVault>, params: BasketParams) -> Result<()> {
+    let name = name_bytes(&params.name)?;
+    let vault = &mut ctx.accounts.vault;
+    vault.admin = ctx.accounts.admin.key();
+    vault.share_mint = ctx.accounts.share_mint.key();
+    vault.total_shares = 0;
+    vault.max_price_age_secs = params.max_price_age_secs;
+    vault.bump = ctx.bumps.vault;
+    vault.assets = Vec::new();
+    vault.name = name;
+    vault.numeraire = params.numeraire;
+    vault.allocator = params.allocator;
+    vault.buffer_bps = params.buffer_bps;
+    vault.max_rate_apr_bps = params.max_rate_apr_bps;
+    vault.max_price_move_bps = [0; MAX_ASSETS as usize];
+    vault.venues = Vec::new();
+    vault.positions = Vec::new();
+
+    emit!(VaultInitialized {
+        vault: vault.key(),
+        admin: vault.admin,
+        share_mint: vault.share_mint,
+        max_price_age_secs: params.max_price_age_secs,
+    });
+    if params.buffer_bps > 0 || params.numeraire != Numeraire::Usd || name != name_bytes("STAPLE")?
+    {
+        emit!(BasketConfigured {
+            vault: vault.key(),
+            name,
+            allocator: params.allocator,
+            buffer_bps: params.buffer_bps,
+            max_rate_apr_bps: params.max_rate_apr_bps,
+        });
+    }
+    Ok(())
 }
 
 #[derive(Accounts)]

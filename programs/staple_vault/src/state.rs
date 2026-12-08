@@ -2,9 +2,9 @@
 
 use anchor_lang::prelude::*;
 
-use crate::constants::MAX_ASSETS;
+use crate::constants::{MAX_ASSETS, MAX_POSITIONS, MAX_VENUES, NAME_LEN};
 use crate::error::VaultError;
-use crate::math::{asset_value, Rounding};
+use crate::math::{asset_value, units_value, Rounding};
 
 /// 금고 하나. PDA `["vault", admin]`.
 ///
@@ -12,7 +12,12 @@ use crate::math::{asset_value, Rounding};
 /// - `total_shares` = 지분 mint의 발행량 + `DEAD_SHARES`(첫 예치 뒤). 첫 예치 전에는 0.
 /// - 슬롯마다 `balance` <= 보관 계정의 실제 잔액. 보관 계정으로 직접 보낸 토큰은 `balance`에
 ///   잡히지 않으므로 NAV와 상환 수량을 바꾸지 못한다.
-/// - 슬롯은 추가만 되고 지워지지 않는다. 순서도 바뀌지 않는다.
+/// - 슬롯은 추가만 되고 지워지지 않는다. 순서도 바뀌지 않는다. 랜딩처와 포지션도 같다.
+/// - 자산 X의 보유량 H_X = 슬롯 `balance`(버퍼) + X 포지션들의 `units × rate`.
+///   NAV, 예치 한도, 비중 한도, 상환 몫은 모두 H_X로 잰다. 포지션이 없으면 H_X = `balance`.
+/// - 포지션마다 `units` <= 영수증 계정(또는 랜딩처 대출 계정)의 실제 몫.
+///
+/// 계정 배치: `assets`까지는 이 브랜치 이전과 같다. 뒤에 붙인 필드는 옛 계정에서 0으로 읽힌다.
 #[account]
 #[derive(InitSpace)]
 pub struct Vault {
@@ -32,6 +37,85 @@ pub struct Vault {
     /// 자산 슬롯.
     #[max_len(MAX_ASSETS)]
     pub assets: Vec<AssetSlot>,
+    /// 금고 이름(UTF-8, 남는 자리 0). 지분 토큰 이름으로 보여 준다. 예: `staple-usd`, `staple-sol`.
+    pub name: [u8; NAME_LEN as usize],
+    /// 가격과 NAV의 단위 자산. 계산은 같고 표시만 다르다.
+    pub numeraire: Numeraire,
+    /// 버퍼와 포지션 사이에서 자금을 옮길 수 있는 키(`allocate`, `deallocate`).
+    /// 신뢰 가정: 등록된 포지션 밖으로는 못 보낸다. 상한과 버퍼 안에서 어느 처에 둘지만 고른다.
+    pub allocator: Pubkey,
+    /// 자산마다 버퍼로 남길 비율(bps). `allocate` 뒤 버퍼 >= H_X × `buffer_bps` ÷ 10_000.
+    pub buffer_bps: u16,
+    /// 교환비 상승을 인정하는 속도 상한(연 bps). 동기화 사이 경과 시간에 비례해 허용한다.
+    /// 하락은 제한 없이 바로 반영한다. 0이면 상승을 인정하지 않는다.
+    pub max_rate_apr_bps: u32,
+    /// 슬롯 순서대로, `set_price` 한 번에 바꿀 수 있는 가격 폭(bps). 0이면 제한 없음.
+    pub max_price_move_bps: [u16; MAX_ASSETS as usize],
+    /// 랜딩처. 추가만 된다.
+    #[max_len(MAX_VENUES)]
+    pub venues: Vec<Venue>,
+    /// 포지션(자산 × 랜딩처). 추가만 된다.
+    #[max_len(MAX_POSITIONS)]
+    pub positions: Vec<Position>,
+}
+
+/// 가격과 NAV의 단위 자산.
+#[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, PartialEq, Eq, InitSpace, Debug)]
+pub enum Numeraire {
+    /// 가격은 USD × 10^8, NAV는 USD × 10^6.
+    Usd,
+    /// 가격은 SOL × 10^8(LST는 교환비), NAV는 SOL × 10^6.
+    Sol,
+}
+
+/// 랜딩처 종류. 종류마다 `adapters`에 어댑터가 하나 있다.
+#[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, PartialEq, Eq, InitSpace, Debug)]
+pub enum VenueKind {
+    /// 옮길 수 있는 영수증 토큰을 주는 준비금(Kamino·Save 모양). 로컬 모의 프로그램.
+    MockCToken,
+    /// 랜딩처 안의 대출 계정에 몫만 적는 은행(marginfi 모양). 로컬 모의 프로그램.
+    MockShares,
+}
+
+/// 랜딩처 하나.
+#[derive(AnchorSerialize, AnchorDeserialize, Clone, InitSpace)]
+pub struct Venue {
+    pub kind: VenueKind,
+    /// 랜딩처 프로그램 ID. 종류가 정한다(어댑터가 그 프로그램의 계정 배치만 읽는다).
+    pub program: Pubkey,
+    /// 이 랜딩처에 둔 가치 ÷ NAV의 상한(bps). `allocate`가 검사한다.
+    pub max_weight_bps: u16,
+    /// 새 배분 허용 여부. 회수(`deallocate`)와 상환에는 영향이 없다.
+    pub deposits_enabled: bool,
+    /// 표시용 이름(UTF-8, 남는 자리 0).
+    pub label: [u8; NAME_LEN as usize],
+    /// 랜딩처 권한 PDA `["venue_auth", vault, [venue_index]]`의 bump.
+    pub authority_bump: u8,
+}
+
+/// 포지션 하나: 자산 하나를 랜딩처 하나에 맡긴 몫.
+#[derive(AnchorSerialize, AnchorDeserialize, Clone, InitSpace)]
+pub struct Position {
+    /// 자산 슬롯 위치.
+    pub asset_index: u8,
+    /// 랜딩처 위치.
+    pub venue_index: u8,
+    /// 랜딩처의 상태 계정(cToken형은 준비금, 몫형은 은행).
+    pub venue_state: Pubkey,
+    /// 몫을 담은 계정(cToken형은 영수증 토큰 계정 PDA, 몫형은 랜딩처의 대출 계정).
+    pub receipt: Pubkey,
+    /// 중간 토큰 계정 PDA. 랜딩처 권한 PDA가 가진다.
+    pub staging: Pubkey,
+    /// 금고가 장부로 인정한 영수증(몫) 수량. NAV와 상환은 이 값만 쓴다.
+    pub units: u64,
+    /// 평가 교환비(10^12 단위, 내림). 랜딩처 장부에서 읽고 상승 속도 상한을 적용한 값.
+    pub rate: u64,
+    /// `rate`를 마지막으로 동기화한 시각(Unix 초).
+    pub rate_updated_at: i64,
+    /// 마지막 동기화 때 랜딩처의 가용 유동성(자산 최소 단위). 조회용.
+    pub available: u64,
+    /// 관리자가 회수 불확실로 표시한 포지션. NAV와 상환 몫에서 0으로 본다.
+    pub impaired: bool,
 }
 
 /// 자산 슬롯 하나. 스테이블코인이든 부산 RWA 토큰이든 같은 모양으로 담는다.
@@ -71,24 +155,58 @@ impl Vault {
             .ok_or_else(|| error!(VaultError::AssetNotRegistered))
     }
 
-    /// 장부 수량과 저장된 가격으로 계산한 NAV(USD × 10^6).
-    /// 슬롯마다 `rounding` 방향으로 끝수를 처리한 뒤 더한다.
-    pub fn nav(&self, rounding: Rounding) -> Result<u64> {
-        let mut total: u64 = 0;
-        for slot in self.assets.iter() {
-            let value = asset_value(slot.balance, slot.price, slot.decimals, rounding)
+    /// 자산 `index`의 보유량 H_X(자산 최소 단위) = 버퍼 + 손상 표시가 없는 포지션의 평가액.
+    /// 포지션 평가액은 `rounding` 방향으로 끝수를 처리한다.
+    pub fn holding(&self, index: usize, rounding: Rounding) -> Result<u64> {
+        let mut total = self.assets[index].balance;
+        for position in self.positions.iter() {
+            if position.asset_index as usize != index || position.impaired {
+                continue;
+            }
+            let value = units_value(position.units, position.rate, rounding)
                 .ok_or(VaultError::MathOverflow)?;
             total = total.checked_add(value).ok_or(VaultError::MathOverflow)?;
         }
         Ok(total)
     }
 
-    /// NAV에 들어가는 가격(장부 수량이 0보다 큰 슬롯)이 모두 유효 시간 안인지.
+    /// 보유량과 저장된 가격으로 계산한 NAV(단위 자산 × 10^6).
+    /// 슬롯마다 `rounding` 방향으로 끝수를 처리한 뒤 더한다. 포지션이 없으면 장부 수량 × 가격.
+    pub fn nav(&self, rounding: Rounding) -> Result<u64> {
+        let mut total: u64 = 0;
+        for (index, slot) in self.assets.iter().enumerate() {
+            let value = asset_value(
+                self.holding(index, rounding)?,
+                slot.price,
+                slot.decimals,
+                rounding,
+            )
+            .ok_or(VaultError::MathOverflow)?;
+            total = total.checked_add(value).ok_or(VaultError::MathOverflow)?;
+        }
+        Ok(total)
+    }
+
+    /// NAV에 들어가는 가격(보유량이 0보다 큰 슬롯)이 모두 유효 시간 안인지.
+    /// 보유량을 계산하다 넘침이 나면 그 슬롯의 가격도 신선해야 하는 것으로 본다.
     pub fn prices_fresh(&self, now: i64) -> bool {
-        self.assets
+        self.assets.iter().enumerate().all(|(index, slot)| {
+            let held = self
+                .holding(index, Rounding::Down)
+                .map_or(true, |amount| amount > 0);
+            !held || slot.price_is_fresh(now, self.max_price_age_secs)
+        })
+    }
+
+    /// NAV에 들어가는 교환비(몫이 있고 손상 표시가 없는 포지션)가 모두 유효 시간 안인지.
+    /// 교환비도 가격과 같은 `max_price_age_secs`를 쓴다.
+    pub fn rates_fresh(&self, now: i64) -> bool {
+        self.positions
             .iter()
-            .filter(|slot| slot.balance > 0)
-            .all(|slot| slot.price_is_fresh(now, self.max_price_age_secs))
+            .filter(|position| position.units > 0 && !position.impaired)
+            .all(|position| {
+                now.saturating_sub(position.rate_updated_at) <= self.max_price_age_secs as i64
+            })
     }
 }
 

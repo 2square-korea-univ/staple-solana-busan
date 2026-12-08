@@ -887,6 +887,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "mock_ctoken_lending"
+version = "0.1.0"
+dependencies = [
+ "anchor-lang",
+ "anchor-spl",
+]
+
+[[package]]
+name = "mock_share_lending"
+version = "0.1.0"
+dependencies = [
+ "anchor-lang",
+ "anchor-spl",
+]
+
+[[package]]
 name = "num-derive"
 version = "0.4.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2166,6 +2182,8 @@ version = "0.1.0"
 dependencies = [
  "anchor-lang",
  "anchor-spl",
+ "mock_ctoken_lending",
+ "mock_share_lending",
 ]
 
 [[package]]

@@ -27,8 +27,17 @@ CHECKED_FILES = [
     f"{SRC}/constants.rs",
     f"{SRC}/error.rs",
     f"{SRC}/events.rs",
+    f"{SRC}/venues.rs",
+    f"{SRC}/redeem.rs",
+    f"{SRC}/adapters/mod.rs",
+    f"{SRC}/adapters/ctoken.rs",
+    f"{SRC}/adapters/shares.rs",
     "programs/staple_vault/Cargo.toml",
+    "programs/mock_ctoken_lending/src/lib.rs",
+    "programs/mock_share_lending/src/lib.rs",
+    "client/staple.ts",
     "tests/staple_vault.ts",
+    "tests/staple_vault_baskets.ts",
 ]
 
 INIT_IF_NEEDED = (
@@ -75,9 +84,9 @@ FAULTS = [
          ""),
     ]),
     ("F07", "상환의 보관 계정 주소 검사 제거", [
-        (f"{SRC}/lib.rs",
-         "            require_keys_eq!(\n                reserve_info.key(),\n                slot.reserve,\n"
-         "                VaultError::SlotAccountMismatch\n            );\n",
+        (f"{SRC}/redeem.rs",
+         "        require_keys_eq!(\n            accounts[1].key(),\n            slot.reserve,\n"
+         "            VaultError::SlotAccountMismatch\n        );\n",
          ""),
     ]),
     ("F08", "받은 수량 대신 보낸 수량을 장부에 기록", [
@@ -96,7 +105,7 @@ FAULTS = [
     ]),
     ("F11", "예치 한도 검사 제거", [
         (f"{SRC}/lib.rs",
-         "        require!(\n            slot.balance <= slot.deposit_cap,\n"
+         "        require!(\n            vault.holding(index, Rounding::Down)? <= deposit_cap,\n"
          "            VaultError::DepositCapExceeded\n        );\n",
          ""),
     ]),
@@ -110,10 +119,10 @@ FAULTS = [
          "        bump = vault.bump\n    )]"),
     ]),
     ("F13", "상환 뒤 장부 수량을 줄이지 않음", [
-        (f"{SRC}/lib.rs",
-         "        for (slot, amount) in vault.assets.iter_mut().zip(amounts_out.iter()) {\n"
-         "            slot.balance = slot\n                .balance\n                .checked_sub(*amount)\n"
-         "                .ok_or(VaultError::MathOverflow)?;\n        }\n",
+        (f"{SRC}/redeem.rs",
+         "    for (slot, amount) in vault.assets.iter_mut().zip(amounts_out.iter()) {\n"
+         "        slot.balance = slot\n            .balance\n            .checked_sub(*amount)\n"
+         "            .ok_or(VaultError::MathOverflow)?;\n    }\n",
          ""),
     ]),
     ("F14", "조회용 NAV를 올림", [
@@ -160,6 +169,86 @@ FAULTS = [
          "slot.price_is_fresh(now, vault.max_price_age_secs) && vault.prices_fresh(now),",
          "slot.price_is_fresh(now, vault.max_price_age_secs),"),
     ]),
+    # F21~F34: staple-usd·staple-sol 바스켓(분산 예치, 버퍼, 교환비, 손상 표시, 가격 변동 폭)
+    ("F21", "배분의 랜딩처 비중 상한 검사 제거", [
+        (f"{SRC}/venues.rs",
+         "    require!(\n        math::within_weight_cap(venue_value_ceil, nav, venue.max_weight_bps),\n"
+         "        VaultError::VenueCapExceeded\n    );\n",
+         ""),
+    ]),
+    ("F22", "배분의 버퍼 검사 제거", [
+        (f"{SRC}/venues.rs",
+         "    require!(\n        math::buffer_ok(\n            vault.assets[asset_index].balance,\n"
+         "            holding_ceil,\n            vault.buffer_bps\n        ),\n"
+         "        VaultError::BufferBelowTarget\n    );\n",
+         ""),
+    ]),
+    ("F23", "배분·회수의 배분 담당 검사(has_one = allocator) 제거", [
+        (f"{SRC}/venues.rs",
+         "        bump = vault.bump,\n        has_one = allocator @ VaultError::NotAllocator\n",
+         "        bump = vault.bump\n"),
+    ]),
+    ("F24", "NAV와 보유량에서 랜딩처 포지션을 빼고 버퍼만 셈", [
+        (f"{SRC}/state.rs",
+         "if position.asset_index as usize != index || position.impaired {",
+         "if true {"),
+    ]),
+    ("F25", "예치의 교환비 유효 시간 검사 제거", [
+        (f"{SRC}/lib.rs",
+         "        require!(vault.rates_fresh(now), VaultError::StaleRate);\n",
+         ""),
+    ]),
+    ("F26", "교환비 상승 속도 상한 제거", [
+        (f"{SRC}/venues.rs",
+         "    let rate = math::guard_rate(\n        position.rate,\n        venue_rate,\n"
+         "        now.saturating_sub(position.rate_updated_at),\n        max_apr,\n    );\n",
+         "    let rate = venue_rate;\n"),
+    ]),
+    ("F27", "교환비 동기화의 상태 계정 주소 검사 제거", [
+        (f"{SRC}/venues.rs",
+         "    require_keys_eq!(\n        state.key(),\n        position.venue_state,\n"
+         "        VaultError::VenueAccountMismatch\n    );\n",
+         ""),
+    ]),
+    ("F28", "in-kind로 넘긴 영수증 가치를 상환 몫에서 빼지 않음", [
+        (f"{SRC}/redeem.rs",
+         "            state.owed[asset] -= drop;\n",
+         ""),
+    ]),
+    ("F29", "in-kind 영수증 수를 올림", [
+        (f"{SRC}/math.rs",
+         "mul_div(value, RATE_SCALE, rate as u128, Rounding::Down)",
+         "mul_div(value, RATE_SCALE, rate as u128, Rounding::Up)"),
+    ]),
+    ("F30", "랜딩처 계정 대조에서 영수증 계정 검사 제거", [
+        (f"{SRC}/venues.rs",
+         "    require_keys_eq!(\n        accounts.receipt.key(),\n        position.receipt,\n"
+         "        VaultError::VenueAccountMismatch\n    );\n",
+         ""),
+    ]),
+    ("F31", "랜딩처 계정 대조에서 권한 PDA 검사 제거", [
+        (f"{SRC}/venues.rs",
+         "    require_keys_eq!(\n        accounts.authority.key(),\n        authority,\n"
+         "        VaultError::VenueAccountMismatch\n    );\n",
+         ""),
+    ]),
+    ("F32", "set_price의 가격 변동 폭 검사 제거", [
+        (f"{SRC}/lib.rs",
+         "        require!(\n            math::price_move_ok(\n                vault.assets[index].price,\n"
+         "                price,\n                vault.max_price_move_bps[index]\n            ),\n"
+         "            VaultError::PriceMoveTooLarge\n        );\n",
+         ""),
+    ]),
+    ("F33", "손상 표시한 포지션도 NAV에 셈", [
+        (f"{SRC}/state.rs",
+         "if position.asset_index as usize != index || position.impaired {",
+         "if position.asset_index as usize != index {"),
+    ]),
+    ("F34", "상환 몫을 보유량 대신 버퍼 수량으로 계산", [
+        (f"{SRC}/redeem.rs",
+         "        let held = ctx.accounts.vault.holding(index, Rounding::Down)?;\n",
+         "        let held = ctx.accounts.vault.assets[index].balance;\n"),
+    ]),
 ]
 
 
@@ -193,7 +282,8 @@ def integration(work, wallet):
     if not passing:
         return {"built": False, "passed": 0, "failed": 0, "failing": [], "log": out}
     failing_n = re.search(r"^\s+(\d+) failing", out, re.M)
-    start = out.find("\n  staple_vault\n")
+    # mocha는 "staple_vault baskets"를 "staple_vault"보다 먼저 찍을 수 있어 처음 나온 쪽부터 자른다
+    start = out.find("\n  staple_vault")
     listing = out[start:passing.end()] if start >= 0 else ""
     # 같은 제목의 테스트가 여러 describe에 있으므로 "describe › 제목"으로 남긴다
     failing, group = [], ""
