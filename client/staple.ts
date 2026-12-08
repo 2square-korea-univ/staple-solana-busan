@@ -146,28 +146,37 @@ export function unitsValue(
   return divide(units * rate, RATE_SCALE, roundUp);
 }
 
-/** 프로그램의 `Vault::holding`과 같은 계산. 버퍼 + 손상 표시 없는 포지션 평가액. */
+/**
+ * 프로그램의 `Vault::holding_at`과 같은 계산. 버퍼 + 손상 표시 없는 포지션 평가액.
+ * `rates`를 주면 포지션 `i`를 `rates[i]` 교환비로 잰다(예치 가격의 랜딩처 현재 교환비).
+ */
 export function holdingOf(
   vault: VaultAccount,
   index: number,
-  roundUp = false
+  roundUp = false,
+  rates: bigint[] = []
 ): bigint {
   let total = big(vault.assets[index].balance);
-  for (const position of vault.positions ?? []) {
+  (vault.positions ?? []).forEach((position, i) => {
     if (position.assetIndex === index && !position.impaired) {
-      total += unitsValue(big(position.units), big(position.rate), roundUp);
+      const rate = rates[i] ?? big(position.rate);
+      total += unitsValue(big(position.units), rate, roundUp);
     }
-  }
+  });
   return total;
 }
 
-/** 프로그램의 `Vault::nav`와 같은 계산. 포지션이 없으면 장부 수량 × 가격의 합. */
-export function navOf(vault: VaultAccount, roundUp = false): bigint {
+/** 프로그램의 `Vault::nav_at`과 같은 계산. 포지션이 없으면 장부 수량 × 가격의 합. */
+export function navOf(
+  vault: VaultAccount,
+  roundUp = false,
+  rates: bigint[] = []
+): bigint {
   return vault.assets.reduce(
     (sum, slot, index) =>
       sum +
       assetValue(
-        holdingOf(vault, index, roundUp),
+        holdingOf(vault, index, roundUp, rates),
         big(slot.price),
         slot.decimals,
         roundUp
@@ -177,12 +186,16 @@ export function navOf(vault: VaultAccount, roundUp = false): bigint {
 }
 
 /** 프로그램의 `math::shares_for_deposit`와 같은 계산. 예치자가 받을 지분을 돌려준다. */
-export function expectedShares(vault: VaultAccount, valueIn: bigint): bigint {
+export function expectedShares(
+  vault: VaultAccount,
+  valueIn: bigint,
+  rates: bigint[] = []
+): bigint {
   const totalShares = big(vault.totalShares);
   if (totalShares === 0n) {
     return valueIn - DEAD_SHARES;
   }
-  return (valueIn * totalShares) / navOf(vault, true);
+  return (valueIn * totalShares) / navOf(vault, true, rates);
 }
 
 /** 프로그램의 `math::redeem_amount`를 슬롯마다 적용한 값. 보유량(버퍼 + 포지션) 기준. */

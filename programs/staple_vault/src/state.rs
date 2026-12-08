@@ -17,7 +17,11 @@ use crate::math::{asset_value, units_value, Rounding};
 ///   NAV, 예치 한도, 비중 한도, 상환 몫은 모두 H_X로 잰다. 포지션이 없으면 H_X = `balance`.
 /// - 포지션마다 `units` <= 영수증 계정(또는 랜딩처 대출 계정)의 실제 몫.
 ///
-/// 계정 배치: `assets`까지는 이 브랜치 이전과 같다. 뒤에 붙인 필드는 옛 계정에서 0으로 읽힌다.
+/// 계정 배치: `assets`까지는 이 브랜치 이전과 같다. 옛 계정은 자산이 7개 이하면 `assets` 뒤에
+/// 남은 0 바이트에서 새 필드를 0으로 읽는다(포지션 없음, 배분 담당 없음, 상승 속도 상한 0).
+/// 옛 계정은 크기가 그대로라 랜딩처·포지션을 붙일 자리는 없다.
+/// 자산 8개를 채운 옛 계정은 새 필드 자리가 없어 읽히지 않는다. 계정을 늘리는 이전 명령이
+/// 없으므로 그런 금고는 프로그램을 올리기 전에 모두 상환하고 새로 만들어야 한다.
 #[account]
 #[derive(InitSpace)]
 pub struct Vault {
@@ -156,15 +160,22 @@ impl Vault {
     }
 
     /// 자산 `index`의 보유량 H_X(자산 최소 단위) = 버퍼 + 손상 표시가 없는 포지션의 평가액.
-    /// 포지션 평가액은 `rounding` 방향으로 끝수를 처리한다.
+    /// 포지션 평가액은 저장된 교환비로 재고 `rounding` 방향으로 끝수를 처리한다.
     pub fn holding(&self, index: usize, rounding: Rounding) -> Result<u64> {
+        self.holding_at(index, rounding, &[])
+    }
+
+    /// `holding`과 같되 포지션 `i`를 `rates[i]` 교환비로 잰다. `rates`가 비면 저장된 교환비.
+    /// 예치 가격에 랜딩처 현재 교환비(`sync_all`이 돌려준 값)를 쓸 때 부른다.
+    pub fn holding_at(&self, index: usize, rounding: Rounding, rates: &[u64]) -> Result<u64> {
         let mut total = self.assets[index].balance;
-        for position in self.positions.iter() {
+        for (position_index, position) in self.positions.iter().enumerate() {
             if position.asset_index as usize != index || position.impaired {
                 continue;
             }
-            let value = units_value(position.units, position.rate, rounding)
-                .ok_or(VaultError::MathOverflow)?;
+            let rate = rates.get(position_index).copied().unwrap_or(position.rate);
+            let value =
+                units_value(position.units, rate, rounding).ok_or(VaultError::MathOverflow)?;
             total = total.checked_add(value).ok_or(VaultError::MathOverflow)?;
         }
         Ok(total)
@@ -173,10 +184,15 @@ impl Vault {
     /// 보유량과 저장된 가격으로 계산한 NAV(단위 자산 × 10^6).
     /// 슬롯마다 `rounding` 방향으로 끝수를 처리한 뒤 더한다. 포지션이 없으면 장부 수량 × 가격.
     pub fn nav(&self, rounding: Rounding) -> Result<u64> {
+        self.nav_at(rounding, &[])
+    }
+
+    /// `nav`와 같되 포지션 교환비로 `rates`를 쓴다(`holding_at` 참고).
+    pub fn nav_at(&self, rounding: Rounding, rates: &[u64]) -> Result<u64> {
         let mut total: u64 = 0;
         for (index, slot) in self.assets.iter().enumerate() {
             let value = asset_value(
-                self.holding(index, rounding)?,
+                self.holding_at(index, rounding, rates)?,
                 slot.price,
                 slot.decimals,
                 rounding,

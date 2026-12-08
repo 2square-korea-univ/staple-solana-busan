@@ -217,7 +217,7 @@ describe("staple_vault baskets", () => {
     elapsed: bigint,
     maxApr: bigint
   ): bigint {
-    if (oldRate === 0n || newRate <= oldRate) {
+    if (newRate <= oldRate) {
       return newRate;
     }
     const capped =
@@ -226,8 +226,9 @@ describe("staple_vault baskets", () => {
         : elapsed > SECONDS_PER_YEAR
         ? SECONDS_PER_YEAR
         : elapsed;
+    const base = oldRate > RATE_SCALE ? oldRate : RATE_SCALE;
     const allowed =
-      oldRate + (oldRate * maxApr * capped) / (10_000n * SECONDS_PER_YEAR);
+      oldRate + (base * maxApr * capped) / (10_000n * SECONDS_PER_YEAR);
     return newRate < allowed ? newRate : allowed;
   }
 
@@ -565,7 +566,7 @@ describe("staple_vault baskets", () => {
     vault: PublicKey,
     asset: Asset,
     amount: bigint,
-    options: { syncVenues?: boolean; minSharesOut?: bigint } = {}
+    options: { skipVenues?: boolean; minSharesOut?: bigint } = {}
   ) {
     const state = await fetchVault(vault);
     const share: Asset = {
@@ -587,7 +588,7 @@ describe("staple_vault baskets", () => {
         assetTokenProgram: asset.programId,
         shareTokenProgram: TOKEN_PROGRAM_ID,
       })
-      .remainingAccounts(options.syncVenues ? venueStateAccounts(state) : [])
+      .remainingAccounts(options.skipVenues ? [] : venueStateAccounts(state))
       .signers([user])
       .rpc();
   }
@@ -805,6 +806,45 @@ describe("staple_vault baskets", () => {
         const state = await fetchVault(vault);
         if (!state.positions[p.index].impaired) await syncPosition(vault, p);
       }
+    }
+
+    const setApr = (apr: number) =>
+      program.methods
+        .setBasketConfig(allocator.publicKey, 2_000, apr)
+        .accountsPartial({ admin: admin.publicKey, vault })
+        .signers([admin])
+        .rpc();
+
+    /** 랜딩처 장부의 지금 총 유동성과 영수증 총량. */
+    async function venueBook(
+      p: Pos
+    ): Promise<{ total: bigint; supply: bigint }> {
+      if (p.kind === "ctoken") {
+        const r = await ctoken.account.reserve.fetch(p.venueState);
+        return {
+          total: big(r.available) + big(r.borrowed),
+          supply: big(r.collateralSupply),
+        };
+      }
+      const b = await shares.account.bank.fetch(p.venueState);
+      return {
+        total: big(b.available) + big(b.borrowed),
+        supply: big(b.totalShares),
+      };
+    }
+
+    /** 포지션마다 예치 가격에 쓰는 교환비. 프로그램의 `sync_all`이 돌려주는 값과 같다. */
+    async function liveRates(): Promise<bigint[]> {
+      const state = await fetchVault(vault);
+      const rates: bigint[] = [];
+      for (const p of pos) {
+        const stored = big(state.positions[p.index].rate);
+        const { total, supply } = await venueBook(p);
+        const live = supply === 0n ? RATE_SCALE : (total * RATE_SCALE) / supply;
+        // 동기화 뒤 저장된 교환비는 지금 값 이하이므로 프로그램은 지금 값을 쓴다
+        rates.push(state.positions[p.index].impaired ? stored : live);
+      }
+      return rates;
     }
 
     before(async () => {
@@ -1331,7 +1371,7 @@ describe("staple_vault baskets", () => {
       await syncAll();
       const before = await fetchVault(vault);
       const value = assetValue(100_000_000n, USD, 6);
-      const expected = expectedShares(before, value);
+      const expected = expectedShares(before, value, await liveRates());
       // 포지션이 없는 계산(버퍼만)으로 나눴다면 더 많은 지분이 나온다
       const naive =
         (value * big(before.totalShares)) /
@@ -1343,7 +1383,7 @@ describe("staple_vault baskets", () => {
         );
       assert.isTrue(naive > expected);
       const sharesBefore = await balanceOf(ataOf(share, alice.publicKey));
-      await deposit(alice, vault, usdc, 100_000_000n, { syncVenues: true });
+      await deposit(alice, vault, usdc, 100_000_000n);
       const after = await fetchVault(vault);
       assert.equal(
         await balanceOf(ataOf(share, alice.publicKey)),
@@ -1372,12 +1412,6 @@ describe("staple_vault baskets", () => {
 
     it("recognizes an exchange-rate jump only as fast as the rate limit allows", async () => {
       // 연 10% 상한으로 낮추고 Save형 USDT 준비금 교환비를 1% 올린다
-      const setApr = (apr: number) =>
-        program.methods
-          .setBasketConfig(allocator.publicKey, 2_000, apr)
-          .accountsPartial({ admin: admin.publicKey, vault })
-          .signers([admin])
-          .rpc();
       await syncPosition(vault, pos[2]);
       await setApr(1_000);
       const before = await fetchVault(vault);
@@ -1400,6 +1434,24 @@ describe("staple_vault baskets", () => {
         big(clamped.positions[2].rate) < venueRate,
         "jump must be held back"
       );
+
+      // 눌린 교환비로 지분을 싸게 사지 못한다: 예치 가격은 랜딩처 지금 교환비로 잰다
+      const rates = await liveRates();
+      assert.equal(rates[2], venueRate);
+      const value = assetValue(50_000_000n, USD, 6);
+      const atLive = expectedShares(clamped, value, rates);
+      assert.isTrue(
+        atLive < expectedShares(clamped, value),
+        "the held-back rate would sell shares too cheaply"
+      );
+      const bobShares = await balanceOf(ataOf(share, bob.publicKey));
+      await deposit(bob, vault, usdt, 50_000_000n);
+      assert.equal(
+        await balanceOf(ataOf(share, bob.publicKey)),
+        bobShares + atLive
+      );
+      assertNavPerShareNotLower(clamped, await fetchVault(vault));
+
       // 하락은 바로 반영된다
       await reserveInterest(opSave, pos[2].venueState, 20_000_000n, "writeOff");
       await syncPosition(vault, pos[2]);
@@ -1631,81 +1683,108 @@ describe("staple_vault baskets", () => {
           ).rpc();
         }
 
-        // 버퍼가 모자란 상환: 남는 USDC 몫은 Kamino형 cToken으로 받는다
-        await syncAll();
-        const state = await fetchVault(vault);
-        const amount = await bigRedeemAmount();
-        const owed = expectedRedeem(state, amount);
-        const idle = big(state.assets[0].balance);
-        const p0 = state.positions[0];
-        const rate = big(p0.rate);
-        const k = ((owed[0] - idle) * RATE_SCALE) / rate;
-        const dropK =
-          unitsValue(big(p0.units), rate) - unitsValue(big(p0.units) - k, rate);
-        const cAccount = ataOf(
-          {
-            mint: pos[0].receiptMint,
-            programId: TOKEN_PROGRAM_ID,
-            decimals: 6,
-          },
-          alice.publicKey
-        );
-        const cBefore = await balanceOf(cAccount);
-        const usdcBefore = await balanceOf(ataOf(usdc, alice.publicKey));
+        // 대출 이자로 랜딩처 교환비가 오르지만 상승 속도 상한(연 0.01%)에 눌려 저장된 값은
+        // 뒤처진다. in-kind 영수증은 저장된 값이 아니라 랜딩처의 지금 교환비로 센다.
+        await setApr(1);
+        await reserveInterest(opKamino, pos[0].venueState, 5_000_000n);
+        try {
+          // 버퍼가 모자란 상환: 남는 USDC 몫은 Kamino형 cToken으로 받는다
+          await syncAll();
+          const state = await fetchVault(vault);
+          const { total, supply } = await venueBook(pos[0]);
+          assert.isTrue(
+            big(state.positions[0].rate) < (total * RATE_SCALE) / supply,
+            "the stored rate lags the venue"
+          );
+          const amount = await bigRedeemAmount();
+          const idle = big(state.assets[0].balance);
+          const p0 = state.positions[0];
+          const cAccount = ataOf(
+            {
+              mint: pos[0].receiptMint,
+              programId: TOKEN_PROGRAM_ID,
+              decimals: 6,
+            },
+            alice.publicKey
+          );
+          const cBefore = await balanceOf(cAccount);
+          const usdcBefore = await balanceOf(ataOf(usdc, alice.publicKey));
 
-        const ix = await redeemIx(
-          alice,
-          vault,
-          amount,
-          legMetas(pos[0], cAccount),
-          true
-        );
-        await sendV0([ix], [alice], table);
-        const after = await fetchVault(vault);
+          const ix = await redeemIx(
+            alice,
+            vault,
+            amount,
+            legMetas(pos[0], cAccount),
+            true
+          );
+          await sendV0([ix], [alice], table);
+          const after = await fetchVault(vault);
 
-        assert.equal(await balanceOf(cAccount), cBefore + k);
-        // 현금은 버퍼 전부, 나머지는 영수증. 영수증 1단위에 못 미치는 끝수만 금고에 남는다
-        assert.equal(
-          await balanceOf(ataOf(usdc, alice.publicKey)),
-          usdcBefore + idle
-        );
-        assert.isTrue(owed[0] - idle - dropK <= 2n);
-        assert.equal(big(after.assets[0].balance), 0n);
-        assert.equal(big(after.positions[0].units), big(p0.units) - k);
-        assertPerShareNotLower(state, after);
-        await assertBooksCovered(vault, pos);
+          // 상환 명령이 그 자리에서 맞춘 교환비로 계산한 상환 전 상태
+          const synced = {
+            ...state,
+            positions: state.positions.map((p, i) => ({
+              ...p,
+              rate: after.positions[i].rate,
+            })),
+          } as VaultAccount;
+          const owed = expectedRedeem(synced, amount);
+          const shortfall = owed[0] - idle;
+          const rate = big(after.positions[0].rate);
+          const drop = (units: bigint) =>
+            unitsValue(big(p0.units), rate) -
+            unitsValue(big(p0.units) - units, rate);
+          let k = (shortfall * supply) / total;
+          if (k > big(p0.units)) k = big(p0.units);
+          if (k > 0n && drop(k) > shortfall) k -= 1n;
+          const worth = (k * total) / supply;
+          const settled = worth > drop(k) ? worth : drop(k);
 
-        // 대출이 상환되면 받은 cToken으로 랜딩처에서 직접 USDC를 뺄 수 있다
-        await reserveBorrow(
-          opKamino,
-          usdc,
-          pos[0].venueState,
-          big(reserveBefore.available),
-          "repay"
-        );
-        repaid = true;
-        const reserve = await ctoken.account.reserve.fetch(pos[0].venueState);
-        const value =
-          (k * (big(reserve.available) + big(reserve.borrowed))) /
-          big(reserve.collateralSupply);
-        const usdcMid = await balanceOf(ataOf(usdc, alice.publicKey));
-        await ctokenMove(
-          alice.publicKey,
-          alice,
-          usdc,
-          pos[0].venueState,
-          "withdraw",
-          k
-        );
-        assert.equal(
-          await balanceOf(ataOf(usdc, alice.publicKey)),
-          usdcMid + value
-        );
-        // 랜딩처 출금은 랜딩처 쪽으로 내림하므로 장부 감소분보다 1단위 적을 수 있다
-        assert.isTrue(
-          value + 1n >= dropK,
-          "the cTokens are worth what was booked"
-        );
+          assert.equal(await balanceOf(cAccount), cBefore + k);
+          // 저장된(눌린) 교환비로 셌다면 영수증을 더 많이 줬다
+          assert.isTrue(
+            (shortfall * RATE_SCALE) / rate > k,
+            "in-kind receipts are counted at the venue rate"
+          );
+          // 현금은 버퍼 전부, 나머지는 영수증. 영수증 두 단위 가치 + 1 안의 끝수만 금고에 남는다
+          assert.equal(
+            await balanceOf(ataOf(usdc, alice.publicKey)),
+            usdcBefore + idle
+          );
+          const oneUnit = (total + supply - 1n) / supply;
+          assert.isTrue(shortfall - settled <= 2n * oneUnit + 1n);
+          assert.equal(big(after.assets[0].balance), 0n);
+          assert.equal(big(after.positions[0].units), big(p0.units) - k);
+          assertPerShareNotLower(synced, after);
+          await assertBooksCovered(vault, pos);
+
+          // 대출이 상환되면 받은 cToken으로 랜딩처에서 직접 USDC를 뺄 수 있다
+          await reserveBorrow(
+            opKamino,
+            usdc,
+            pos[0].venueState,
+            big(reserveBefore.available),
+            "repay"
+          );
+          repaid = true;
+          const usdcMid = await balanceOf(ataOf(usdc, alice.publicKey));
+          await ctokenMove(
+            alice.publicKey,
+            alice,
+            usdc,
+            pos[0].venueState,
+            "withdraw",
+            k
+          );
+          // 받은 영수증은 상환 때 몫에서 뺀 랜딩처 가치 그대로 갚힌다
+          assert.equal(
+            await balanceOf(ataOf(usdc, alice.publicKey)),
+            usdcMid + worth
+          );
+        } finally {
+          await setApr(OPEN_APR);
+          await syncAll();
+        }
       } finally {
         // 단언이 실패해도 다음 테스트가 막힌 준비금을 물려받지 않게 갚는다
         if (!repaid) {
@@ -1789,6 +1868,11 @@ describe("staple_vault baskets", () => {
         "Unauthorized"
       );
       await impair(true);
+      // 손상 표시 중에는 예치를 받지 않는다(회수 이익이 새 예치자에게 가지 않게)
+      await expectError(
+        deposit(alice, vault, usdc, 1_000_000n),
+        "PositionImpaired"
+      );
       const impaired = await fetchVault(vault);
       const p3Value = assetValue(
         unitsValue(
@@ -1860,7 +1944,7 @@ describe("staple_vault baskets", () => {
           const [user, asset] = depositors[Number(next(4n))];
           const amount = 1_000_000n + next(50_000_000n);
           try {
-            await deposit(user, vault, asset, amount, { syncVenues: true });
+            await deposit(user, vault, asset, amount);
           } catch (error) {
             // USDY 비중 한도에 걸리는 예치는 건너뛴다
             if (!String(error).includes("WeightCapExceeded")) throw error;
@@ -1996,21 +2080,31 @@ describe("staple_vault baskets", () => {
       await venueOp(admin, vault, p, "allocate", 50_000_000n).rpc();
     });
 
-    it("rejects deposits once a venue rate is older than the window, and reports it in nav", async () => {
+    it("requires every venue state on deposit, and reports a stale rate in nav", async () => {
       await sleep((MAX_AGE_SECS + 2) * 1000);
       await program.methods
         .setPrice(usdc.mint, bn(USD))
         .accountsPartial({ admin: admin.publicKey, vault })
         .signers([admin])
         .rpc();
-      await expectError(deposit(erin, vault, usdc, 1_000_000n), "StaleRate");
+      // 예치자가 동기화를 건너뛰고 오래된(낮을 수 있는) 교환비를 고르지 못한다
+      await expectError(
+        deposit(erin, vault, usdc, 1_000_000n, { skipVenues: true }),
+        "InvalidVenueStates"
+      );
       const view = await program.methods
         .nav()
         .accountsPartial({ vault })
         .view();
       assert.isTrue(view.stale);
-      // 예치 명령에 상태 계정을 넘기면 그 자리에서 동기화하고 받는다
-      await deposit(erin, vault, usdc, 1_000_000n, { syncVenues: true });
+      // 상태 계정을 넘기면 그 자리에서 동기화하고 받는다
+      const before = await fetchVault(vault);
+      await deposit(erin, vault, usdc, 1_000_000n);
+      const after = await fetchVault(vault);
+      assert.isTrue(
+        big(after.positions[0].rateUpdatedAt) >
+          big(before.positions[0].rateUpdatedAt)
+      );
     });
 
     it("still redeems while rates are stale, because redeem reads them in place", async () => {

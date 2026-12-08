@@ -145,7 +145,7 @@ pub mod staple_vault {
     pub fn set_price_guard(ctx: Context<AdminOnly>, mint: Pubkey, max_move_bps: u16) -> Result<()> {
         require!(
             max_move_bps <= BPS_DENOMINATOR,
-            VaultError::InvalidWeightCap
+            VaultError::InvalidPriceGuard
         );
         let vault = &mut ctx.accounts.vault;
         let index = vault.slot_index(&mint)?;
@@ -303,11 +303,17 @@ pub mod staple_vault {
     /// 예치 가치는 보관 계정에 실제로 들어온 수량으로 계산한다. 전송 수수료가 붙는
     /// Token-2022 자산은 수수료를 뺀 수량만 인정된다.
     ///
-    /// NAV에 들어가는 가격이나 교환비가 하나라도 유효 시간을 넘겼으면 거절한다.
+    /// NAV에 들어가는 가격이 하나라도 유효 시간을 넘겼으면 거절한다.
     ///
-    /// 포지션이 있는 금고: NAV와 한도는 버퍼 + 포지션 평가액으로 잰다. remaining accounts에
-    /// 포지션 순서대로 랜딩처 상태 계정을 넣으면 교환비를 그 자리에서 동기화한다. 비우면
-    /// 저장된 교환비가 유효 시간 안이어야 한다. 포지션이 없으면 remaining accounts는 비운다.
+    /// 포지션이 있는 금고: remaining accounts에 포지션 순서대로 랜딩처 상태 계정을 모두 넣어야
+    /// 한다(`InvalidVenueStates`). 그 자리에서 교환비를 동기화하고, 지분 가격의 NAV는 랜딩처의
+    /// 지금 교환비로 잰다. 저장된 교환비는 상승 속도 상한에 눌려 실제보다 낮을 수 있어, 그 값으로
+    /// 재면 예치자가 지분을 싸게 사 기존 보유자 몫을 줄인다. 같은 이유로 예치자가 동기화 여부를
+    /// 골라 싼 쪽을 택하지 못하게 상태 계정을 반드시 받는다. 예치·비중 한도는 자산 쪽을 지금
+    /// 교환비(높은 쪽), NAV 쪽을 저장된 교환비(낮은 쪽)로 재 경계에서 거절한다.
+    /// 손상 표시된 포지션이 있으면 거절한다(`PositionImpaired`). 0으로 본 포지션이 나중에
+    /// 회수되면 그 이익이 손실을 떠안은 보유자가 아니라 새 예치자에게도 가기 때문이다.
+    /// 포지션이 없는 금고는 remaining accounts를 보지 않는다(기존과 같다).
     pub fn deposit<'info>(
         ctx: Context<'info, Deposit<'info>>,
         amount: u64,
@@ -316,16 +322,22 @@ pub mod staple_vault {
         require!(amount > 0, VaultError::ZeroAmount);
 
         let now = Clock::get()?.unix_timestamp;
-        if !ctx.remaining_accounts.is_empty() {
+        let venue_rates = if ctx.accounts.vault.positions.is_empty() {
+            Vec::new()
+        } else {
             let vault_key = ctx.accounts.vault.key();
             sync_all(
                 &mut ctx.accounts.vault,
                 vault_key,
                 ctx.remaining_accounts,
                 now,
-            )?;
-        }
+            )?
+        };
         let vault = &ctx.accounts.vault;
+        require!(
+            !vault.positions.iter().any(|position| position.impaired),
+            VaultError::PositionImpaired
+        );
         let mint_key = ctx.accounts.asset_mint.key();
         let index = vault.slot_index(&mint_key)?;
         let slot = &vault.assets[index];
@@ -340,12 +352,11 @@ pub mod staple_vault {
             slot.price_is_fresh(now, vault.max_price_age_secs) && vault.prices_fresh(now),
             VaultError::StalePrice
         );
-        require!(vault.rates_fresh(now), VaultError::StaleRate);
 
         let price = slot.price;
         let decimals = slot.decimals;
         let total_shares_before = vault.total_shares;
-        let nav_before_ceil = vault.nav(Rounding::Up)?;
+        let nav_before_ceil = vault.nav_at(Rounding::Up, &venue_rates)?;
 
         let reserve_before = ctx.accounts.reserve.amount;
         token_interface::transfer_checked(
@@ -397,11 +408,11 @@ pub mod staple_vault {
         let max_weight_bps = slot.max_weight_bps;
         // 한도는 버퍼만이 아니라 랜딩처에 나간 몫까지 더한 보유량으로 잰다.
         require!(
-            vault.holding(index, Rounding::Down)? <= deposit_cap,
+            vault.holding_at(index, Rounding::Down, &venue_rates)? <= deposit_cap,
             VaultError::DepositCapExceeded
         );
         let slot_value_ceil = math::asset_value(
-            vault.holding(index, Rounding::Up)?,
+            vault.holding_at(index, Rounding::Up, &venue_rates)?,
             price,
             decimals,
             Rounding::Up,

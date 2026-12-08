@@ -65,7 +65,7 @@
 | `redeem_with_venues` | 사용자 | 버퍼가 모자란 몫을 랜딩처에서 빼서 지급. 빼낼 수 없으면 cToken으로 지급(몫형은 거절) |
 
 - 시험: 바스켓 통합 테스트 31개(`tests/staple_vault_baskets.ts`), 단위 테스트 16개. 기존 통합 테스트 49개도 같이 돈다
-- 결함 주입: 기존 20개에 바스켓 결함 14개를 더한 34개. 결과는 [docs/test-runs-baskets/](docs/test-runs-baskets/)
+- 결함 주입: 기존 20개에 바스켓 결함 19개를 더한 39개. 결과는 [docs/test-runs-baskets/](docs/test-runs-baskets/)
 - 바스켓 상환은 계정이 많아 주소 조회 테이블(v0 트랜잭션)로 보낸다. 웹 앱(app/)은 아직 바스켓 명령을 쓰지 않는다
 
 ## 단위와 반올림
@@ -133,7 +133,7 @@
     redeem.rs       바스켓 상환(버퍼 경로, 랜딩처 경로)
     adapters/       랜딩처 종류별 CPI와 상태 읽기(cToken형, 몫형)
     constants.rs    단위, PDA seed, 한도
-    error.rs        오류 49개
+    error.rs        오류 50개
     events.rs       이벤트 16개
   programs/mock_ctoken_lending/  로컬 전용 모의 랜딩처(Kamino형·Save형)
   programs/mock_share_lending/   로컬 전용 모의 랜딩처(marginfi형)

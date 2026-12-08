@@ -100,4 +100,6 @@ pub enum VaultError {
     TransferFeeNotSupported,
     #[msg("Position does not hold that many units")]
     UnitsExceedPosition,
+    #[msg("Price move limit must be at most 10000 bps")]
+    InvalidPriceGuard,
 }

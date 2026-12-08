@@ -63,8 +63,8 @@ FAULTS = [
     ]),
     ("F03", "예치 지분 계산의 분모 NAV를 내림", [
         (f"{SRC}/lib.rs",
-         "let nav_before_ceil = vault.nav(Rounding::Up)?;",
-         "let nav_before_ceil = vault.nav(Rounding::Down)?;"),
+         "let nav_before_ceil = vault.nav_at(Rounding::Up, &venue_rates)?;",
+         "let nav_before_ceil = vault.nav_at(Rounding::Down, &venue_rates)?;"),
     ]),
     ("F04", "예치 가치를 올림", [
         (f"{SRC}/lib.rs",
@@ -105,7 +105,7 @@ FAULTS = [
     ]),
     ("F11", "예치 한도 검사 제거", [
         (f"{SRC}/lib.rs",
-         "        require!(\n            vault.holding(index, Rounding::Down)? <= deposit_cap,\n"
+         "        require!(\n            vault.holding_at(index, Rounding::Down, &venue_rates)? <= deposit_cap,\n"
          "            VaultError::DepositCapExceeded\n        );\n",
          ""),
     ]),
@@ -193,10 +193,10 @@ FAULTS = [
          "if position.asset_index as usize != index || position.impaired {",
          "if true {"),
     ]),
-    ("F25", "예치의 교환비 유효 시간 검사 제거", [
+    ("F25", "예치 가격의 NAV를 랜딩처 지금 교환비 대신 저장된(눌린) 교환비로 계산", [
         (f"{SRC}/lib.rs",
-         "        require!(vault.rates_fresh(now), VaultError::StaleRate);\n",
-         ""),
+         "        let nav_before_ceil = vault.nav_at(Rounding::Up, &venue_rates)?;\n",
+         "        let nav_before_ceil = vault.nav(Rounding::Up)?;\n"),
     ]),
     ("F26", "교환비 상승 속도 상한 제거", [
         (f"{SRC}/venues.rs",
@@ -212,13 +212,15 @@ FAULTS = [
     ]),
     ("F28", "in-kind로 넘긴 영수증 가치를 상환 몫에서 빼지 않음", [
         (f"{SRC}/redeem.rs",
-         "            state.owed[asset] -= drop;\n",
+         "            state.owed[asset] = state.owed[asset]\n"
+         "                .checked_sub(settled)\n"
+         "                .ok_or(VaultError::MathOverflow)?;\n",
          ""),
     ]),
-    ("F29", "in-kind 영수증 수를 올림", [
+    ("F29", "랜딩처 교환비로 영수증 수를 셀 때 올림(가용량 초과 출금, in-kind 과다 지급)", [
         (f"{SRC}/math.rs",
-         "mul_div(value, RATE_SCALE, rate as u128, Rounding::Down)",
-         "mul_div(value, RATE_SCALE, rate as u128, Rounding::Up)"),
+         "    mul_div(value, total_units, total_underlying as u128, Rounding::Down)\n",
+         "    mul_div(value, total_units, total_underlying as u128, Rounding::Up)\n"),
     ]),
     ("F30", "랜딩처 계정 대조에서 영수증 계정 검사 제거", [
         (f"{SRC}/venues.rs",
@@ -248,6 +250,32 @@ FAULTS = [
         (f"{SRC}/redeem.rs",
          "        let held = ctx.accounts.vault.holding(index, Rounding::Down)?;\n",
          "        let held = ctx.accounts.vault.assets[index].balance;\n"),
+    ]),
+    ("F35", "in-kind 몫 차감을 장부 감소분으로만(영수증의 랜딩처 가치 무시)", [
+        (f"{SRC}/redeem.rs",
+         "            let settled = worth.max(drop);\n",
+         "            let settled = drop;\n"),
+    ]),
+    ("F36", "in-kind 영수증 수를 저장된(눌린) 교환비로 셈", [
+        (f"{SRC}/redeem.rs",
+         "math::units_worth_at_most(shortfall, total, supply)",
+         "math::units_worth_at_most(shortfall, vault.positions[index].rate, RATE_SCALE)"),
+    ]),
+    ("F37", "손상 표시 중에도 예치 허용", [
+        (f"{SRC}/lib.rs",
+         "        require!(\n            !vault.positions.iter().any(|position| position.impaired),\n"
+         "            VaultError::PositionImpaired\n        );\n",
+         ""),
+    ]),
+    ("F38", "예치에서 랜딩처 상태 계정을 선택으로(예치자가 동기화 여부를 고름)", [
+        (f"{SRC}/lib.rs",
+         "        let venue_rates = if ctx.accounts.vault.positions.is_empty() {\n",
+         "        let venue_rates = if ctx.remaining_accounts.is_empty() {\n"),
+    ]),
+    ("F39", "교환비가 0이면 상승 속도 상한 없이 받음", [
+        (f"{SRC}/math.rs",
+         "    if new_rate <= old_rate {\n        return new_rate;\n    }\n",
+         "    if old_rate == 0 || new_rate <= old_rate {\n        return new_rate;\n    }\n"),
     ]),
 ]
 

@@ -71,16 +71,20 @@ pub fn sync_position(
 
 /// 포지션 순서대로 하나씩 받은 상태 계정으로 모든 포지션을 동기화한다.
 /// 손상 표시된 포지션은 주소만 대조하고 읽지 않는다(망가진 랜딩처가 상환을 막지 못하게).
+///
+/// 돌려주는 값: 포지션마다 랜딩처 장부의 지금 교환비(상승 속도 상한을 걸기 전). 동기화 뒤 저장된
+/// 교환비 이상이다. 손상 표시된 포지션 자리에는 저장된 교환비를 넣는다(평가에서 0으로 보므로 쓰이지 않는다).
 pub fn sync_all(
     vault: &mut Vault,
     vault_key: Pubkey,
     states: &[AccountInfo],
     now: i64,
-) -> Result<()> {
+) -> Result<Vec<u64>> {
     require!(
         states.len() == vault.positions.len(),
         VaultError::InvalidVenueStates
     );
+    let mut venue_rates = Vec::with_capacity(states.len());
     for (index, state) in states.iter().enumerate() {
         if vault.positions[index].impaired {
             require_keys_eq!(
@@ -88,11 +92,15 @@ pub fn sync_all(
                 vault.positions[index].venue_state,
                 VaultError::VenueAccountMismatch
             );
+            venue_rates.push(vault.positions[index].rate);
             continue;
         }
-        sync_position(vault, vault_key, index, state, now)?;
+        let snapshot = sync_position(vault, vault_key, index, state, now)?;
+        let venue_rate = math::rate_from(snapshot.total_underlying, snapshot.total_units)
+            .ok_or(VaultError::MathOverflow)?;
+        venue_rates.push(venue_rate.max(vault.positions[index].rate));
     }
-    Ok(())
+    Ok(venue_rates)
 }
 
 /// 랜딩처 `venue_index`에 있는 가치(단위 자산 × 10^6). 손상 표시된 포지션은 0이다.

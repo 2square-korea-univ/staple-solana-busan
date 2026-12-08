@@ -14,8 +14,10 @@
 //!
 //! 반올림과 비용
 //! - 랜딩처 출금은 랜딩처 쪽으로 끝수를 버린다. 그 손실(장부 감소 − 받은 양)은 상환자 몫에서 뺀다.
-//! - in-kind 영수증 수는 내림이고, 장부 감소분만큼 몫에서 뺀다. 영수증 1단위 가치에 못 미치는
-//!   끝수는 금고에 남는다.
+//! - in-kind 영수증 수는 랜딩처의 지금 장부 교환비로 세고 내림한다. 저장된 교환비는 상승 속도
+//!   상한 때문에 실제보다 낮을 수 있어, 그 값으로 세면 상환자가 남은 보유자 몫까지 가져간다.
+//!   몫에서는 영수증의 랜딩처 가치와 장부 감소분 중 큰 쪽을 뺀다. 영수증 두 단위 가치 + 1에
+//!   못 미치는 끝수는 금고에 남는다.
 //! - 마지막에 자산마다 H_after × 총지분_before >= H_before × 총지분_after를 검사한다.
 
 use anchor_lang::prelude::*;
@@ -36,7 +38,7 @@ use crate::Redeem;
 struct Owed {
     /// 아직 내줄 몫(자산 최소 단위).
     owed: Vec<u64>,
-    /// in-kind로 넘긴 영수증의 장부 가치(자산 최소 단위).
+    /// in-kind로 넘겨 몫에서 뺀 양(자산 최소 단위).
     in_kind: Vec<u64>,
     /// in-kind 내림 끝수로 남겨도 되는 최대 부족분.
     dust: Vec<u64>,
@@ -269,7 +271,7 @@ fn settle_leg<'info>(
         let snapshot = adapters::snapshot(kind, accounts.state)?;
         let (total, supply) = (snapshot.total_underlying, snapshot.total_units);
         let need = math::units_to_cover(shortfall, total, supply).unwrap_or(u64::MAX);
-        let liquid = math::units_within(snapshot.available, total, supply).unwrap_or(0);
+        let liquid = math::units_worth_at_most(snapshot.available, total, supply).unwrap_or(0);
         let units = need.min(liquid).min(vault.positions[index].units);
         if units > 0 {
             let drop = booked_drop(&vault.positions[index], units)?;
@@ -288,25 +290,40 @@ fn settle_leg<'info>(
     let mut units_in_kind = 0;
     let mut value_in_kind = 0;
     let shortfall = state.owed[asset].saturating_sub(vault.assets[asset].balance);
-    if shortfall > 0 && adapters::supports_in_kind(kind) {
-        let rate = vault.positions[index].rate;
-        let units = math::units_worth_at_most(shortfall, rate)
+    if shortfall > 0 && adapters::supports_in_kind(kind) && vault.positions[index].units > 0 {
+        let snapshot = adapters::snapshot(kind, accounts.state)?;
+        let (total, supply) = (snapshot.total_underlying, snapshot.total_units);
+        let mut units = math::units_worth_at_most(shortfall, total, supply)
             .unwrap_or(0)
             .min(vault.positions[index].units);
+        // 장부 감소분이 모자란 양을 넘으면 한 단위 줄인다(교환비 1 이상이면 이것으로 충분하다).
+        if units > 0 && booked_drop(&vault.positions[index], units)? > shortfall {
+            units -= 1;
+        }
         if units > 0 {
             let drop = booked_drop(&vault.positions[index], units)?;
+            let worth = math::venue_units_value(units, total, supply, Rounding::Down)
+                .ok_or(VaultError::MathOverflow)?;
+            let settled = worth.max(drop);
             adapters::transfer_in_kind(kind, &accounts, &leg[7], units, &[seeds])?;
             adapters::check_untouched(kind, &accounts)?;
             vault.positions[index].units -= units;
-            state.owed[asset] -= drop;
+            state.owed[asset] = state.owed[asset]
+                .checked_sub(settled)
+                .ok_or(VaultError::MathOverflow)?;
             state.in_kind[asset] = state.in_kind[asset]
-                .checked_add(drop)
+                .checked_add(settled)
                 .ok_or(VaultError::MathOverflow)?;
             units_in_kind = units;
-            value_in_kind = drop;
+            value_in_kind = settled;
         }
-        let one_unit = math::units_value(1, rate, Rounding::Up).ok_or(VaultError::MathOverflow)?;
-        state.dust[asset] = state.dust[asset].max(one_unit.saturating_add(1));
+        let one_unit = math::venue_units_value(1, total, supply, Rounding::Up)
+            .ok_or(VaultError::MathOverflow)?;
+        let dust = one_unit
+            .checked_mul(2)
+            .and_then(|value| value.checked_add(1))
+            .ok_or(VaultError::MathOverflow)?;
+        state.dust[asset] = state.dust[asset].max(dust);
     }
 
     emit!(VenueLegSettled {

@@ -12,8 +12,9 @@
 //! | 비중 한도 검사 | 자산 가치 올림, NAV 내림 | 경계에서는 거절한다 |
 //! | 포지션 평가액(영수증 × 교환비) | NAV 방향을 따른다 | 위와 같다 |
 //! | 교환비(랜딩처 장부에서 읽기) | 내림 | 금고가 인정하는 값이 랜딩처가 갚을 값보다 크지 않다 |
+//! | 예치 가격의 NAV에 쓰는 교환비 | 랜딩처 현재 값(저장값 이상) | 상승 속도 상한에 눌린 낮은 교환비로 지분을 싸게 사지 못한다 |
 //! | 버퍼 검사 | 보유량 올림 | 경계에서는 거절한다 |
-//! | in-kind로 줄 영수증 수 | 내림 | 남는 끝수는 금고(남은 보유자)에 남는다 |
+//! | in-kind로 줄 영수증 수 | 랜딩처 현재 교환비로, 내림 | 받는 영수증의 실제 가치가 모자란 양을 넘지 않는다 |
 //! | 랜딩처에서 뺄 영수증 수 | 필요량 올림, 가용량 내림 | 모자라지 않게 빼고, 랜딩처가 거절할 만큼은 빼지 않는다 |
 //!
 //! 모든 함수는 넘침이 나면 `None`을 돌려준다. 호출부가 `MathOverflow`로 바꾼다.
@@ -137,14 +138,16 @@ pub fn rate_from(total_underlying: u64, total_units: u64) -> Option<u64> {
 /// 교환비 상승 속도 상한을 적용한다.
 ///
 /// 하락은 그대로 받는다(가치를 낮게 잡는 쪽이라 안전하다). 상승은 직전 값에서
-/// `max_apr_bps × 경과 초 ÷ 1년`만큼까지만 받는다. 경과 시간은 1년으로 자른다.
-/// 직전 값이 없으면(0) 그대로 받는다.
+/// `max(직전 값, 1.0) × max_apr_bps × 경과 초 ÷ 1년`만큼까지만 받는다. 경과 시간은 1년으로 자른다.
+/// 기준을 1.0 아래로 내리지 않는 이유: 손실로 교환비가 0이나 아주 작은 값이 된 뒤에도 상한이
+/// 걸려야 하고(0에서 한 번에 뛰어오르지 못하게), 그렇다고 영영 오르지 못해서도 안 된다.
 pub fn guard_rate(old_rate: u64, new_rate: u64, elapsed_secs: i64, max_apr_bps: u32) -> u64 {
-    if old_rate == 0 || new_rate <= old_rate {
+    if new_rate <= old_rate {
         return new_rate;
     }
     let elapsed = (elapsed_secs.max(0) as u64).min(SECONDS_PER_YEAR);
-    let growth = (old_rate as u128) * (max_apr_bps as u128) * (elapsed as u128)
+    let base = old_rate.max(RATE_SCALE) as u128;
+    let growth = base * (max_apr_bps as u128) * (elapsed as u128)
         / ((BPS_DENOMINATOR as u128) * (SECONDS_PER_YEAR as u128));
     let allowed = (old_rate as u128).saturating_add(growth);
     (new_rate as u128).min(allowed) as u64
@@ -156,19 +159,20 @@ pub fn units_to_cover(value: u64, total_underlying: u64, total_units: u64) -> Op
     mul_div(value, total_units, total_underlying as u128, Rounding::Up)
 }
 
-/// 랜딩처 가용 유동성 `available` 안에서 뺄 수 있는 최대 영수증 수, 내림.
-pub fn units_within(available: u64, total_underlying: u64, total_units: u64) -> Option<u64> {
-    mul_div(
-        available,
-        total_units,
-        total_underlying as u128,
-        Rounding::Down,
-    )
+/// 랜딩처 장부 교환비로 `value` 이하의 가치가 되는 최대 영수증 수. `value × 총 영수증 ÷ 총 유동성`, 내림.
+/// 가용 유동성 안에서 뺄 수 있는 수와 in-kind로 줄 수에 쓴다.
+pub fn units_worth_at_most(value: u64, total_underlying: u64, total_units: u64) -> Option<u64> {
+    mul_div(value, total_units, total_underlying as u128, Rounding::Down)
 }
 
-/// 평가 교환비로 `value` 이하의 가치가 되는 최대 영수증 수, 내림. in-kind로 줄 때 쓴다.
-pub fn units_worth_at_most(value: u64, rate: u64) -> Option<u64> {
-    mul_div(value, RATE_SCALE, rate as u128, Rounding::Down)
+/// 영수증 `units`가 랜딩처 장부 교환비로 갚을 자산 수량. `units × 총 유동성 ÷ 총 영수증`.
+pub fn venue_units_value(
+    units: u64,
+    total_underlying: u64,
+    total_units: u64,
+    rounding: Rounding,
+) -> Option<u64> {
+    mul_div(units, total_underlying, total_units as u128, rounding)
 }
 
 /// 가격 변동 폭 검사. `max_move_bps`가 0이면 제한 없음.
@@ -355,9 +359,16 @@ mod tests {
         assert_eq!(guard_rate(ONE, 2 * ONE, year / 2, 1_000), ONE + ONE / 20);
         // 상한 안의 상승은 그대로
         assert_eq!(guard_rate(ONE, ONE + 1, year, 1_000), ONE + 1);
-        // 하락은 그대로, 직전 값이 없으면 그대로
+        // 하락은 그대로
         assert_eq!(guard_rate(ONE, ONE / 2, 0, 1_000), ONE / 2);
-        assert_eq!(guard_rate(0, 5 * ONE, 0, 1_000), 5 * ONE);
+        assert_eq!(guard_rate(ONE, 0, 0, 1_000), 0);
+        // 0이나 1.0 아래에서도 1.0 기준 속도로만 오른다(0에서 한 번에 뛰지 못한다)
+        assert_eq!(guard_rate(0, 5 * ONE, 0, 1_000), 0);
+        assert_eq!(guard_rate(0, 5 * ONE, year, 1_000), ONE / 10);
+        assert_eq!(
+            guard_rate(ONE / 100, ONE, year, 1_000),
+            ONE / 100 + ONE / 10
+        );
         // 경과 0초나 시계가 뒤로 가면 상승을 인정하지 않는다
         assert_eq!(guard_rate(ONE, 2 * ONE, 0, 1_000), ONE);
         assert_eq!(guard_rate(ONE, 2 * ONE, -5, 1_000), ONE);
@@ -379,23 +390,37 @@ mod tests {
             assert!((units - 1) * l / s < need, "need {need}");
         }
         for available in 0..=105u64 {
-            let units = units_within(available, l, s).unwrap();
+            let units = units_worth_at_most(available, l, s).unwrap();
             assert!(units * l / s <= available, "available {available}");
+            assert_eq!(
+                venue_units_value(units, l, s, Rounding::Down),
+                Some(units * l / s)
+            );
         }
     }
 
     #[test]
-    fn in_kind_units_never_book_more_than_the_shortfall() {
-        // 평가 교환비 1.05, 포지션 1,000 단위. 장부 감소분 <= 모자란 양
-        let rate = 1_050_000_000_000u64;
+    fn in_kind_units_are_worth_at_most_the_shortfall_at_the_venue_rate() {
+        // 랜딩처 장부 1,100 / 1,000 (교환비 1.10). 저장된 교환비는 상한에 눌려 1.05.
+        let (l, s) = (1_100u64, 1_000u64);
+        let stored = 1_050_000_000_000u64;
         let held = 1_000u64;
-        for shortfall in 1..=1_050u64 {
-            let k = units_worth_at_most(shortfall, rate).unwrap().min(held);
-            let drop = units_value(held, rate, Rounding::Down).unwrap()
-                - units_value(held - k, rate, Rounding::Down).unwrap();
-            assert!(drop <= shortfall, "shortfall {shortfall}");
-            // 남는 끝수는 영수증 1단위 가치 + 1 미만
-            assert!(shortfall - drop <= 2, "shortfall {shortfall}");
+        for shortfall in 1..=1_100u64 {
+            let k = units_worth_at_most(shortfall, l, s).unwrap().min(held);
+            let worth = venue_units_value(k, l, s, Rounding::Down).unwrap();
+            // 상환자가 받는 영수증의 랜딩처 가치는 모자란 양을 넘지 않는다
+            assert!(worth <= shortfall, "shortfall {shortfall}");
+            // 남는 끝수는 영수증 1단위 가치(올림) 이하
+            assert!(shortfall - worth <= l.div_ceil(s), "shortfall {shortfall}");
+            // 저장된 교환비로 세면 더 많이 줘야 한다(그래서 그 값으로 세지 않는다)
+            let k_stored = mul_div(shortfall, RATE_SCALE, stored as u128, Rounding::Down)
+                .unwrap()
+                .min(held);
+            assert!(k_stored >= k, "shortfall {shortfall}");
+            // 장부 감소분(저장된 교환비)은 랜딩처 가치 + 1을 넘지 않는다
+            let drop = units_value(held, stored, Rounding::Down).unwrap()
+                - units_value(held - k, stored, Rounding::Down).unwrap();
+            assert!(drop <= worth + 1, "shortfall {shortfall}");
         }
     }
 
