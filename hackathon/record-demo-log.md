@@ -2,10 +2,10 @@
 
 `scripts/record-demo.sh`를 끝까지 돌린 출력을 그대로 옮겼다. 손으로 고치지 않았다.
 
-- 실행: 2026-12-08 17:55~18:00 KST, 커밋 `4593fcc`(독립 리뷰가 찾은 결함을 잡는 테스트 2개를 더한 main)를 따로 풀어 둔 폴더에서. 의존성 설치와 빌드를 한 번 마쳤고 README에 적힌 프로그램 ID의 키 파일을 `target/deploy/`에 둔 상태였다
+- 실행: 2026-12-08 23:10~23:15 KST, 커밋 `67de0b6`(장면 12를 devnet 공개 앱 주소와 남은 계획으로 바꾼 main)를 따로 풀어 둔 폴더에서. 의존성 설치와 빌드를 한 번 마쳤고 README에 적힌 프로그램 ID의 키 파일을 `target/deploy/`에 둔 상태였다
 - 명령: `STPL_REC_PAUSE=script bash scripts/record-demo.sh` (출력을 파일로 받았다)
 - 환경: macOS(arm64), Solana CLI 4.4.2, Anchor CLI 1.2.2, Node 24.16.0
-- 걸린 시간: 전체 276초. 준비 단계 약 96초(그중 테스트 94초), 녹화 부분 180초(12장면)
+- 걸린 시간: 전체 281초. 준비 단계 약 99초(그중 테스트 98초), 녹화 부분 182초(12장면)
 - 파일로 받은 출력이라 색, 장면 사이의 화면 지움, 진행 표시 줄이 없다. 터미널에서는 장면마다 화면을 지우고 성공은 초록, 거절은 빨강으로 나온다
 - 금액은 [demo-log.md](demo-log.md)와 같다. 주소와 트랜잭션 서명은 실행할 때마다 달라진다
 
@@ -16,8 +16,8 @@ STAPLE 금고 녹화용 시연 — 준비 (이 부분은 녹화하지 않는다)
   [1/5] 도구 확인 ok (solana-cli 4.4.2, anchor-cli 1.2.2, node v24.16.0)
   [2/5] 포트 확인 ok (8899, 8900, 9900, 8801 비어 있음)
   [3/5] 의존성 확인 ok
-  [4/5] 프로그램 빌드 (anchor build) ok (1초, 프로그램 ID B9Gvy3YbEPSicL6cxuWYXsJEjrqWde3VLLHQ8Byr7kc7)
-  [5/5] 테스트 통합 테스트는 1분쯤 걸린다 ok (94초, 통합 49 passing (1m), 단위 ok. 11 passed; 0 failed)
+  [4/5] 프로그램 빌드 (anchor build) ok (0초, 프로그램 ID B9Gvy3YbEPSicL6cxuWYXsJEjrqWde3VLLHQ8Byr7kc7)
+  [5/5] 테스트 통합 테스트는 1분쯤 걸린다 ok (98초, 통합 49 passing (1m), 단위 ok. 11 passed; 0 failed)
 
   [1/12] STAPLE 금고 — 여러 자산을 한 토큰으로 (Solana MVP)
   ------------------------------------------------------------------------
@@ -31,14 +31,14 @@ STAPLE 금고 녹화용 시연 — 준비 (이 부분은 녹화하지 않는다)
   ------------------------------------------------------------------------
   ✔ 로컬 validator 시작     solana-test-validator 4.4.2 · http://127.0.0.1:8899
   ✔ 프로그램 빌드 결과      staple_vault.so 313,704바이트
-  ✔ 프로그램 배포             tx 4rLCAEEXiStX...
+  ✔ 프로그램 배포             tx 65x38ViVvsRk...
     Program Id              B9Gvy3YbEPSicL6cxuWYXsJEjrqWde3VLLHQ8Byr7kc7
-    devnet에도 같은 명령(solana program deploy)으로 올린다
+    devnet에도 같은 명령(solana program deploy)으로 올렸다
 
   [3/12] 모의 자산 발행: mUSDC와 부산항 물류 매출채권 토큰 BPLR
   ------------------------------------------------------------------------
-  ✔ mUSDC 발행              SPL Token · 자릿수 6 · mint CUe9rt6s...
-  ✔ BPLR 발행               Token-2022 · 자릿수 9 · mint 7awaEyya...  tx 91xCkwRrJpzz...
+  ✔ mUSDC 발행              SPL Token · 자릿수 6 · mint 5rbSdNwy...
+  ✔ BPLR 발행               Token-2022 · 자릿수 9 · mint EuehZab6...  tx 5SrRr8Ebei31...
     BPLR 온체인 메타데이터  Busan Port Logistics Receivable (mock) / BPLR
                             asset_class: trade receivable · region: Busan
   ✔ 투자자 A에게 지급       1,000.00 mUSDC
@@ -48,9 +48,9 @@ STAPLE 금고 녹화용 시연 — 준비 (이 부분은 녹화하지 않는다)
 
   [4/12] 금고 생성과 자산 슬롯 등록
   ------------------------------------------------------------------------
-  ✔ 금고 생성               금고 CpxNZxmy... · STAPLE mint 2JcevK5D...  tx 3uBDoxtPtJkE...
-  ✔ 자산 등록 mUSDC           tx 5T5PcJiNc7dk...
-  ✔ 자산 등록 BPLR          RWA 슬롯  tx 65KLXHLHj6N2...
+  ✔ 금고 생성               금고 J2yQn2kk... · STAPLE mint BKH6DWWK...  tx 53qFSfPtrU3B...
+  ✔ 자산 등록 mUSDC           tx 2xdXULLfZ6yT...
+  ✔ 자산 등록 BPLR          RWA 슬롯  tx 2t86gkrksvKt...
 
     슬롯  자산          가격          예치 한도       비중 한도
     0     mUSDC         1.00 USD      1,000,000개     100%
@@ -58,7 +58,7 @@ STAPLE 금고 녹화용 시연 — 준비 (이 부분은 녹화하지 않는다)
 
   [5/12] 예치: 투자자 A가 1,000 mUSDC를 넣는다
   ------------------------------------------------------------------------
-  ✔ 예치 1,000 mUSDC          tx 121vkuR7Uo5G...
+  ✔ 예치 1,000 mUSDC          tx 3esA1qPfpFJx...
     투자자 A 수령           999.999 STAPLE
     첫 예치의 0.001 STAPLE은 금고에 잠근다 (지분 가격 조작 방지)
 
@@ -68,7 +68,7 @@ STAPLE 금고 녹화용 시연 — 준비 (이 부분은 녹화하지 않는다)
 
   [6/12] 예치: 투자자 B가 실물자산 토큰 60 BPLR(600 USD)을 넣는다
   ------------------------------------------------------------------------
-  ✔ 예치 60 BPLR              tx 39FCk7efcUyz...
+  ✔ 예치 60 BPLR              tx RoXnsFiUq3a1...
     투자자 B 수령           600.00 STAPLE
 
     금고 NAV                1,600.00 USD
@@ -84,14 +84,14 @@ STAPLE 금고 녹화용 시연 — 준비 (이 부분은 녹화하지 않는다)
 
   [8/12] 가격 갱신: 운영사가 BPLR을 10.00 → 10.25 USD로 올린다
   ------------------------------------------------------------------------
-  ✔ BPLR 가격 갱신          10.00 → 10.25 USD  tx 3Yq4GXJfa8hz...
+  ✔ BPLR 가격 갱신          10.00 → 10.25 USD  tx 5V7ikMrZZpQu...
 
     금고 NAV                1,600.00 USD → 1,615.00 USD
     STAPLE 1개              1.00 USD → 1.009375 USD
 
   [9/12] 상환: 투자자 A가 500 STAPLE을 태우고 바스켓을 받는다
   ------------------------------------------------------------------------
-  ✔ 상환 500 STAPLE           tx 42DAkMvry5bu...
+  ✔ 상환 500 STAPLE           tx 5Ug7xHQ6tku9...
     투자자 A 수령           312.50 mUSDC + 18.75 BPLR
     투자자 A 남은 지분      499.999 STAPLE
     상환은 가격을 쓰지 않는다. 금고의 모든 자산을 지분 비율대로 준다
@@ -116,14 +116,16 @@ STAPLE 금고 녹화용 시연 — 준비 (이 부분은 녹화하지 않는다)
   [12/12] 다음 단계
   ------------------------------------------------------------------------
 
-    1. devnet 배포 (예선 후)
-    2. Pyth 가격 연동
-    3. 실물자산 토큰용 분리 상환과 허용 목록 지원
+    공개 앱 (devnet)  https://2square-korea-univ.github.io/staple-solana-busan/app/
+
+    1. Pyth 가격 연동
+    2. 외부 감사
+    3. 2027년 상반기 메인넷
 
     감사합니다
 
   ✔ 정리                    로컬 validator 종료
-    시연 12장면, 180초
+    시연 12장면, 182초
   ✔ 정리                    임시 지갑과 원장 삭제
 ```
 
