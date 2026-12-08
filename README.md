@@ -61,11 +61,12 @@
 | `add_ctoken_position`, `add_share_position` | 관리자 | 자산과 랜딩처를 잇는 포지션(영수증·중간 계정) 생성 |
 | `set_position_impaired` | 관리자 | 회수가 불확실한 포지션을 NAV와 상환 몫에서 0으로 봄 |
 | `allocate`, `deallocate` | 배분 담당 | 버퍼 ↔ 랜딩처 이동. 배분은 상한과 버퍼 안에서만 |
-| `sync_position` | 누구나 | 랜딩처 교환비 읽기(오르는 쪽은 속도 상한까지) |
+| `sync_position` | 누구나 | 랜딩처 교환비 읽기(오르는 쪽은 속도 상한까지, 내리는 쪽은 반영하지 않음) |
+| `recognize_venue_loss` | 관리자 | 랜딩처의 실제 손실을 반영(하한 아래면 거절). 그 전에는 예치·leg·배분·회수가 멈춘다 |
 | `redeem_with_venues` | 사용자 | 버퍼가 모자란 몫을 랜딩처에서 빼서 지급. 빼낼 수 없으면 cToken으로 지급(몫형은 거절) |
 
 - 시험: 바스켓 통합 테스트 32개(`tests/staple_vault_baskets.ts`), 단위 테스트 16개. 기존 통합 테스트 49개도 같이 돈다
-- 결함 주입: 기존 20개에 바스켓 결함 22개를 더한 42개. 결과는 [docs/test-runs-baskets/](docs/test-runs-baskets/)
+- 결함 주입: 기존 20개에 바스켓 결함 28개를 더한 48개. 결과는 [docs/test-runs-baskets/](docs/test-runs-baskets/)
 - 바스켓 상환은 계정이 많아 주소 조회 테이블(v0 트랜잭션)로 보낸다. 웹 앱(app/)은 아직 바스켓 명령을 쓰지 않는다
 
 ## 단위와 반올림
@@ -133,7 +134,7 @@
     redeem.rs       바스켓 상환(버퍼 경로, 랜딩처 경로)
     adapters/       랜딩처 종류별 CPI와 상태 읽기(cToken형, 몫형)
     constants.rs    단위, PDA seed, 한도
-    error.rs        오류 51개
+    error.rs        오류 52개
     events.rs       이벤트 16개
   programs/mock_ctoken_lending/  로컬 전용 모의 랜딩처(Kamino형·Save형)
   programs/mock_share_lending/   로컬 전용 모의 랜딩처(marginfi형)

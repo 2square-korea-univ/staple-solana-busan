@@ -850,11 +850,30 @@ describe("staple_vault baskets", () => {
         const stored = big(state.positions[p.index].rate);
         const { total, supply } = await venueBook(p);
         const live = supply === 0n ? RATE_SCALE : (total * RATE_SCALE) / supply;
-        // 동기화 뒤 저장값은 지금 장부 값 이하이므로 프로그램은 지금 값을 쓴다
         rates.push(state.positions[p.index].impaired ? stored : live);
       }
       return rates;
     }
+
+    /** 포지션마다 상환 몫에 쓰는 교환비 min(저장값, 랜딩처 지금 교환비). */
+    async function payRates(): Promise<bigint[]> {
+      const state = await fetchVault(vault);
+      return (await liveRates()).map((live, i) => {
+        const stored = big(state.positions[i].rate);
+        return live < stored ? live : stored;
+      });
+    }
+
+    const recognizeLoss = (signer: Keypair, p: Pos, minRate: bigint) =>
+      program.methods
+        .recognizeVenueLoss(p.index, bn(minRate))
+        .accountsPartial({
+          admin: signer.publicKey,
+          vault,
+          venueState: p.venueState,
+        })
+        .signers([signer])
+        .rpc();
 
     before(async () => {
       await fund(
@@ -1443,6 +1462,7 @@ describe("staple_vault baskets", () => {
         big(clamped.positions[2].rate) < venueRate,
         "jump must be held back"
       );
+      assert.equal(big(clamped.positions[2].peakRate), venueRate);
 
       // 눌린 교환비로 지분을 싸게 사지 못한다: 예치 가격은 랜딩처 지금 교환비로 잰다
       const rates = await liveRates();
@@ -1461,22 +1481,45 @@ describe("staple_vault baskets", () => {
       );
       assertNavPerShareNotLower(clamped, await fetchVault(vault));
 
-      // 하락은 바로 반영된다
+      // 하락은 동기화로 반영되지 않는다. 관리자가 반영할 때까지 예치를 받지 않는다
+      const kept = await fetchVault(vault);
       await reserveInterest(opSave, pos[2].venueState, 20_000_000n, "writeOff");
       await syncPosition(vault, pos[2]);
-      const dropped = await fetchVault(vault);
+      const held = await fetchVault(vault);
       const reserve2 = await ctoken.account.reserve.fetch(pos[2].venueState);
       const venueRate2 =
         ((big(reserve2.available) + big(reserve2.borrowed)) * RATE_SCALE) /
         big(reserve2.collateralSupply);
-      assert.equal(big(dropped.positions[2].rate), venueRate2);
       assert.isTrue(venueRate2 < big(before.positions[2].rate));
+      assert.equal(
+        big(held.positions[2].rate),
+        big(kept.positions[2].rate),
+        "a sync must not lower the stored rate"
+      );
+      assert.equal(
+        big(held.positions[2].peakRate),
+        big(kept.positions[2].peakRate)
+      );
+      await expectError(deposit(bob, vault, usdt, 1_000_000n), "VenueRateFell");
+      await expectError(
+        recognizeLoss(mallory, pos[2], venueRate2),
+        "Unauthorized"
+      );
+      await expectError(
+        recognizeLoss(admin, pos[2], venueRate2 + 1n),
+        "VenueRateBelowMinimum"
+      );
+      await recognizeLoss(admin, pos[2], venueRate2);
+      const dropped = await fetchVault(vault);
+      assert.equal(big(dropped.positions[2].rate), venueRate2);
+      assert.equal(big(dropped.positions[2].peakRate), venueRate2);
+      await deposit(bob, vault, usdt, 1_000_000n);
       await setApr(OPEN_APR);
       await sleep(1_500);
       await syncPosition(vault, pos[2]);
     });
 
-    it("refuses a deposit while a venue rate sits below its value at the start of the slot", async () => {
+    it("refuses deposits and venue withdrawals while a venue rate sits below its highest seen value", async () => {
       await syncAll();
       // Save형 USDT 준비금 교환비를 같은 트랜잭션 안에서 잠깐 낮춘다(손실 처리 → 예치 → 되돌림).
       // 낮아진 교환비로 지분 가격을 재면 싸게 산다
@@ -1490,38 +1533,99 @@ describe("staple_vault baskets", () => {
           .instruction();
       const depositIx = async () =>
         (await depositMethod(bob, vault, usdt, 20_000_000n)).instruction();
-      await expectError(
-        sendAndConfirmTransaction(
-          connection,
-          new Transaction().add(
-            await saveOp("writeOff"),
-            await depositIx(),
-            await saveOp("accrueInterest")
-          ),
-          [bob, opSave]
-        ),
-        "VenueRateFell"
-      );
-      // 같은 트랜잭션에서 동기화를 먼저 불러 저장값을 내려 두어도 슬롯 시작 값으로 견준다
       const syncIx = await program.methods
         .syncPosition(pos[2].index)
         .accountsPartial({ vault, venueState: pos[2].venueState })
         .instruction();
-      await expectError(
+      const send = async (ixs: TransactionInstruction[], signers: Keypair[]) =>
         sendAndConfirmTransaction(
           connection,
-          new Transaction().add(
+          new Transaction().add(...ixs),
+          signers
+        );
+      await expectError(
+        send(
+          [
             await saveOp("writeOff"),
-            syncIx,
             await depositIx(),
-            await saveOp("accrueInterest")
-          ),
+            await saveOp("accrueInterest"),
+          ],
           [bob, opSave]
         ),
         "VenueRateFell"
       );
+      // 같은 트랜잭션에서 동기화를 먼저 불러도 저장값과 최고값은 내려가지 않는다
+      await expectError(
+        send(
+          [
+            await saveOp("writeOff"),
+            syncIx,
+            await depositIx(),
+            await saveOp("accrueInterest"),
+          ],
+          [bob, opSave]
+        ),
+        "VenueRateFell"
+      );
+      // 앞선 트랜잭션에서 낮춘 채 동기화해 두어도 다음 예치의 기준은 그대로다
+      const kept = await fetchVault(vault);
+      await send(
+        [await saveOp("writeOff"), syncIx, await saveOp("accrueInterest")],
+        [bob, opSave]
+      );
+      const afterSync = await fetchVault(vault);
+      assert.equal(
+        big(afterSync.positions[2].rate),
+        big(kept.positions[2].rate)
+      );
+      assert.equal(
+        big(afterSync.positions[2].peakRate),
+        big(kept.positions[2].peakRate)
+      );
+      await expectError(
+        send(
+          [
+            await saveOp("writeOff"),
+            await depositIx(),
+            await saveOp("accrueInterest"),
+          ],
+          [bob, opSave]
+        ),
+        "VenueRateFell"
+      );
+      // 배분도 낮춘 교환비로는 하지 못한다(손실 전 저장값으로 새 영수증을 장부에 올린다)
+      const allocIx = await venueOp(
+        allocator,
+        vault,
+        pos[2],
+        "allocate",
+        1_000_000n
+      ).instruction();
+      await expectError(
+        send(
+          [await saveOp("writeOff"), allocIx, await saveOp("accrueInterest")],
+          [bob, allocator, opSave]
+        ),
+        "VenueRateFell"
+      );
+      // 배분 담당의 회수도 낮춘 교환비로는 하지 못한다(같은 수량에 영수증을 더 태운다)
+      const deallocIx = await venueOp(
+        allocator,
+        vault,
+        pos[2],
+        "deallocate",
+        1_000_000n
+      ).instruction();
+      await expectError(
+        send(
+          [await saveOp("writeOff"), deallocIx, await saveOp("accrueInterest")],
+          [bob, allocator, opSave]
+        ),
+        "VenueRateFell"
+      );
 
-      // 버퍼만 쓰는 상환은 같은 하락에도 막히지 않는다(낮아진 저장값만큼 덜 받는다)
+      // 버퍼만 쓰는 상환은 막히지 않는다. 낮춘 교환비는 그 트랜잭션의 상환자 몫만 줄이고
+      // 저장값은 그대로다
       const small = (await balanceOf(ataOf(share, bob.publicKey))) / 100n;
       await sendV0(
         [
@@ -1532,14 +1636,43 @@ describe("staple_vault baskets", () => {
         [bob, opSave],
         table
       );
+      assert.equal(
+        big((await fetchVault(vault)).positions[2].rate),
+        big(kept.positions[2].rate)
+      );
 
-      // 실제 손실이면 먼저 동기화하고 다음 슬롯에 예치하면 낮아진 교환비로 받는다
+      // 실제 손실(되돌리지 않음): 관리자가 반영하기 전에도 버퍼 상환은
+      // min(저장값, 랜딩처 교환비)로 받는다. 먼저 나가는 사람이 손실을 피하지 못한다
       await reserveInterest(opSave, pos[2].venueState, dip, "writeOff");
-      await syncPosition(vault, pos[2]);
-      const synced = await connection.getSlot("processed");
-      while ((await connection.getSlot("processed")) <= synced) {
-        await sleep(200);
+      const lossState = await fetchVault(vault);
+      const pay = await payRates();
+      assert.isTrue(pay[2] < big(lossState.positions[2].rate));
+      const payout = expectedRedeem(lossState, small, pay);
+      assert.isTrue(payout[1] < expectedRedeem(lossState, small)[1]);
+      const assets = [usdc, usdt, pyusd, usdy];
+      const balancesBefore = await Promise.all(
+        assets.map((a) => balanceOf(ataOf(a, bob.publicKey), a.programId))
+      );
+      await sendV0(
+        [await redeemIx(bob, vault, small, [], false)],
+        [bob],
+        table
+      );
+      for (const [i, a] of assets.entries()) {
+        assert.equal(
+          await balanceOf(ataOf(a, bob.publicKey), a.programId),
+          balancesBefore[i] + payout[i]
+        );
       }
+      assertPerShareNotLower(lossState, await fetchVault(vault));
+
+      // 반영 전에는 예치를 받지 않고, 관리자가 반영하면 지금 교환비로 받는다
+      await expectError(
+        deposit(bob, vault, usdt, 20_000_000n),
+        "VenueRateFell"
+      );
+      const live = (await liveRates())[2];
+      await recognizeLoss(admin, pos[2], live);
       const before = await fetchVault(vault);
       const expected = expectedShares(
         before,
@@ -2042,6 +2175,27 @@ describe("staple_vault baskets", () => {
       assert.isTrue(navOf(recovered) > navOf(mid));
       await impair(false);
       await assertBooksCovered(vault, pos);
+
+      // 영수증이 0인 포지션은 랜딩처 교환비가 내려가도 예치를 막지 않는다(동기화가 저장값과
+      // 최고값을 지금 값으로 맞춘다)
+      const bankOp = (method: "writeOff" | "accrueInterest") =>
+        shares.methods[method](bn(1_000_000n))
+          .accountsPartial({
+            operator: opMrgn.publicKey,
+            bank: pos[3].venueState,
+          })
+          .signers([opMrgn])
+          .rpc();
+      await bankOp("writeOff");
+      await deposit(alice, vault, usdc, 1_000_000n);
+      const reset = await fetchVault(vault);
+      const live3 = (await liveRates())[3];
+      assert.isTrue(live3 < big(recovered.positions[3].peakRate));
+      assert.equal(big(reset.positions[3].peakRate), live3);
+      assert.equal(big(reset.positions[3].rate), live3);
+      await bankOp("accrueInterest");
+      await syncAll();
+      await syncAll();
     });
 
     it("keeps holdings per share, caps and buffers through a mixed sequence of operations", async () => {

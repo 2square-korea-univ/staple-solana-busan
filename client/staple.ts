@@ -199,10 +199,14 @@ export function expectedShares(
 }
 
 /** 프로그램의 `math::redeem_amount`를 슬롯마다 적용한 값. 보유량(버퍼 + 포지션) 기준. */
-export function expectedRedeem(vault: VaultAccount, shares: bigint): bigint[] {
+export function expectedRedeem(
+  vault: VaultAccount,
+  shares: bigint,
+  rates: bigint[] = []
+): bigint[] {
   const totalShares = big(vault.totalShares);
   return vault.assets.map(
-    (_, index) => (holdingOf(vault, index) * shares) / totalShares
+    (_, index) => (holdingOf(vault, index, false, rates) * shares) / totalShares
   );
 }
 

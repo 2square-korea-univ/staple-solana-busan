@@ -309,8 +309,10 @@ pub mod staple_vault {
     /// 한다(`InvalidVenueStates`). 그 자리에서 교환비를 동기화하고, 지분 가격의 NAV는 랜딩처의
     /// 지금 교환비로 잰다. 저장된 교환비는 상승 속도 상한에 눌려 실제보다 낮을 수 있어 그 값으로
     /// 재면 예치자가 지분을 싸게 사 기존 보유자 몫을 줄인다. 같은 이유로 예치자가 동기화 여부를
-    /// 골라 싼 쪽을 택하지 못하게 상태 계정을 반드시 받는다. 랜딩처 교환비가 이 슬롯 시작 때
-    /// 저장값보다 낮으면 거절한다(`VenueRateFell`, `venues::require_rate_not_fallen`).
+    /// 골라 싼 쪽을 택하지 못하게 상태 계정을 반드시 받는다. 랜딩처 교환비가 지금까지 본
+    /// 최고값보다 낮으면 거절한다(`VenueRateFell`, `venues::require_rate_not_fallen`). 잠깐 낮춘
+    /// 교환비로 싸게 사지 못하게 하려는 것이다. 실제 손실은 관리자가 `recognize_venue_loss`로
+    /// 반영한 뒤에 예치가 다시 열린다.
     /// 예치·비중 한도는 자산 쪽을 지금 교환비(높은 쪽)로, NAV 쪽을 저장된 교환비(낮은 쪽)로 재
     /// 경계에서 거절한다.
     /// 손상 표시된 포지션이 있으면 거절한다(`PositionImpaired`). 0으로 본 포지션이 나중에
@@ -535,9 +537,30 @@ pub mod staple_vault {
 
     /// 포지션의 교환비를 랜딩처 장부에서 읽어 갱신한다. 누구나 부른다.
     ///
-    /// 하락은 바로 반영하고, 상승은 직전 동기화 뒤 경과 시간 × `max_rate_apr_bps`까지만 반영한다.
+    /// 상승은 직전 동기화 뒤 경과 시간 × `max_rate_apr_bps`까지만 반영한다. 하락은 반영하지
+    /// 않고(누구나 부르므로 잠깐 낮춘 교환비로 저장값을 내릴 수 있다) `recognize_venue_loss`에
+    /// 맡긴다. 랜딩처 교환비의 최고값을 `peak_rate`에 남긴다.
     pub fn sync_position(ctx: Context<SyncPosition>, position_index: u8) -> Result<()> {
         venues::sync(ctx, position_index)
+    }
+
+    /// 랜딩처의 실제 손실을 포지션에 반영한다. 관리자만 부른다.
+    ///
+    /// - `min_rate`: 반영할 랜딩처 교환비의 하한(10^12 단위). 관리자가 밖에서 확인한 손실 뒤
+    ///   교환비보다 조금 낮게 준다. 누가 같은 슬롯에서 교환비를 더 낮춰 두면 거절한다
+    ///   (`VenueRateBelowMinimum`).
+    ///
+    /// 저장된 교환비를 min(저장값, 랜딩처 교환비)로, `peak_rate`를 랜딩처 교환비로 바꾼다.
+    /// 그 뒤 예치·상환 leg·`allocate`·`deallocate`가 다시 열린다. 손상 표시된 포지션에도 부를 수 있다
+    /// (표시를 풀기 전에 손실 뒤 교환비를 맞춰 둔다).
+    /// 신뢰 가정: 가격을 쓰는 권한과 같은 수준으로 NAV를 움직인다. 반영 전까지 버퍼만 쓰는
+    /// 상환은 손실 전 저장값으로 받는다(손상 표시와 같은 은행 인출 순서 문제).
+    pub fn recognize_venue_loss(
+        ctx: Context<RecognizeVenueLoss>,
+        position_index: u8,
+        min_rate: u64,
+    ) -> Result<()> {
+        venues::recognize_venue_loss(ctx, position_index, min_rate)
     }
 
     /// 포지션 손상 표시를 켜거나 끈다. 관리자만 부른다.

@@ -122,6 +122,16 @@ pub struct PositionSynced {
 }
 
 #[event]
+pub struct VenueLossRecognized {
+    pub vault: Pubkey,
+    pub position_index: u8,
+    /// 관리자가 반영한 랜딩처 교환비(10^12 단위, 내림). 새 `peak_rate`다.
+    pub venue_rate: u64,
+    /// 반영 뒤 금고가 쓰는 교환비.
+    pub rate: u64,
+}
+
+#[event]
 pub struct PositionImpairedSet {
     pub vault: Pubkey,
     pub position_index: u8,

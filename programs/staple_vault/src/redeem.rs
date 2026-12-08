@@ -1,7 +1,9 @@
 //! 상환. 버퍼 경로(`redeem`)와 랜딩처 경로(`redeem_with_venues`)가 같은 계산을 쓴다.
 //!
 //! 자산 X의 몫 = floor(H_X × 태운 지분 ÷ 총 지분). H_X는 버퍼 + 포지션 평가액이고, 포지션
-//! 교환비는 상환 명령이 그 자리에서 랜딩처 장부를 읽어 갱신한다. 가격(USD·SOL)은 쓰지 않는다.
+//! 교환비는 상환 명령이 그 자리에서 랜딩처 장부를 읽어 갱신한다. 몫을 잴 때는 포지션마다
+//! min(저장값, 랜딩처 지금 교환비)를 쓴다(관리자가 반영하지 않은 손실을 먼저 상환하는 사람이
+//! 피하지 못하게). 가격(USD·SOL)은 쓰지 않는다.
 //!
 //! remaining accounts
 //! 1. 슬롯 순서대로 슬롯마다 `[자산 mint, 보관 계정(쓰기), 받는 토큰 계정(쓰기)]`
@@ -20,8 +22,8 @@
 //!   상한 때문에 실제보다 낮을 수 있어 그 값으로 세면 상환자가 남은 보유자 몫까지 가져간다.
 //!   몫에서는 영수증의 랜딩처 가치와 장부 감소분 중 큰 쪽을 뺀다. 영수증 두 단위 가치 + 1에
 //!   못 미치는 끝수는 금고에 남는다.
-//! - leg는 랜딩처 교환비가 이 슬롯 시작 때 저장값보다 낮으면 거절한다(`VenueRateFell`). 같은 슬롯
-//!   안에서 교환비를 잠깐 낮춰 출금에 영수증을 더 태우게 하거나 in-kind로 더 받아 가지 못하게.
+//! - leg는 랜딩처 교환비가 지금까지 본 최고값(`peak_rate`)보다 낮으면 거절한다(`VenueRateFell`).
+//!   교환비를 잠깐 낮춰 출금에 영수증을 더 태우게 하거나 in-kind로 더 받아 가지 못하게.
 //! - 마지막에 자산마다 H_after × 총지분_before >= H_before × 총지분_after를 검사한다.
 
 use anchor_lang::prelude::*;
@@ -91,7 +93,19 @@ pub fn redeem_core<'info>(
         );
     }
 
-    sync_all(&mut ctx.accounts.vault, vault_key, venue_states, now)?;
+    let venue_rates = sync_all(&mut ctx.accounts.vault, vault_key, venue_states, now)?;
+    // 상환 몫은 포지션마다 min(저장값, 랜딩처 지금 교환비)로 잰다. 동기화는 하락을 반영하지
+    // 않으므로(`venues::sync_position`), 이렇게 해야 관리자가 손실을 반영하기 전에 먼저 상환하는
+    // 사람이 손실 전 장부가로 버퍼를 가져가지 못한다. 랜딩처 교환비를 잠깐 낮추면 그 트랜잭션의
+    // 상환자만 덜 받는다. 저장값에는 쓰지 않는다.
+    let pay_rates: Vec<u64> = ctx
+        .accounts
+        .vault
+        .positions
+        .iter()
+        .zip(venue_rates.iter())
+        .map(|(position, venue_rate)| position.rate.min(*venue_rate))
+        .collect();
 
     let total_shares = ctx.accounts.vault.total_shares;
     let mut holdings_before: Vec<u64> = Vec::with_capacity(slot_count);
@@ -101,10 +115,13 @@ pub fn redeem_core<'info>(
         dust: vec![0; slot_count],
     };
     for index in 0..slot_count {
-        let held = ctx.accounts.vault.holding(index, Rounding::Down)?;
+        let payable = ctx
+            .accounts
+            .vault
+            .holding_at(index, Rounding::Down, &pay_rates)?;
         let amount =
-            math::redeem_amount(held, shares, total_shares).ok_or(VaultError::MathOverflow)?;
-        holdings_before.push(held);
+            math::redeem_amount(payable, shares, total_shares).ok_or(VaultError::MathOverflow)?;
+        holdings_before.push(ctx.accounts.vault.holding(index, Rounding::Down)?);
         state.owed.push(amount);
     }
     require!(
@@ -221,9 +238,7 @@ pub fn redeem_core<'info>(
     Ok(())
 }
 
-/// leg 하나: 그 포지션 자산의 버퍼 부족분을 랜딩처 출금으로, 그래도 모자라면 in-kind로 채운다.
-#[allow(clippy::too_many_arguments)]
-/// leg에서 쓸 랜딩처 장부를 다시 읽는다. 교환비가 이 슬롯 시작 때 저장값보다 낮으면 거절한다.
+/// leg에서 쓸 랜딩처 장부를 다시 읽는다. 교환비가 지금까지 본 최고값보다 낮으면 거절한다.
 fn leg_snapshot(
     kind: VenueKind,
     accounts: &VenueAccounts,
@@ -236,6 +251,8 @@ fn leg_snapshot(
     Ok(snapshot)
 }
 
+/// leg 하나: 그 포지션 자산의 버퍼 부족분을 랜딩처 출금으로, 그래도 모자라면 in-kind로 채운다.
+#[allow(clippy::too_many_arguments)]
 fn settle_leg<'info>(
     vault: &mut Vault,
     vault_key: Pubkey,

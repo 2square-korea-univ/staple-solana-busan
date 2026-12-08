@@ -200,9 +200,9 @@ FAULTS = [
     ]),
     ("F26", "교환비 상승 속도 상한 제거", [
         (f"{SRC}/venues.rs",
-         "    let rate = math::guard_rate(\n        position.rate,\n        venue_rate,\n"
+         "    let guarded = math::guard_rate(\n        position.rate,\n        venue_rate,\n"
          "        now.saturating_sub(position.rate_updated_at),\n        max_apr,\n    );\n",
-         "    let rate = venue_rate;\n"),
+         "    let guarded = venue_rate;\n"),
     ]),
     ("F27", "교환비 동기화의 상태 계정 주소 검사 제거", [
         (f"{SRC}/venues.rs",
@@ -248,8 +248,8 @@ FAULTS = [
     ]),
     ("F34", "상환 몫을 보유량 대신 버퍼 수량으로 계산", [
         (f"{SRC}/redeem.rs",
-         "        let held = ctx.accounts.vault.holding(index, Rounding::Down)?;\n",
-         "        let held = ctx.accounts.vault.assets[index].balance;\n"),
+         "            .holding_at(index, Rounding::Down, &pay_rates)?;\n",
+         "            .assets[index]\n            .balance;\n"),
     ]),
     ("F35", "in-kind 몫 차감을 장부 감소분으로만(영수증의 랜딩처 가치 무시)", [
         (f"{SRC}/redeem.rs",
@@ -277,21 +277,52 @@ FAULTS = [
          "    if new_rate <= old_rate {\n        return new_rate;\n    }\n",
          "    if old_rate == 0 || new_rate <= old_rate {\n        return new_rate;\n    }\n"),
     ]),
-    ("F40", "예치에서 슬롯 시작 교환비 검사 제거(같은 슬롯 안의 교환비 하락으로 싸게 삼)", [
+    ("F40", "예치에서 최고 교환비 검사 제거(잠깐 낮춘 교환비로 싸게 삼)", [
         (f"{SRC}/lib.rs",
          "        for (position, venue_rate) in vault.positions.iter().zip(venue_rates.iter()) {\n"
          "            require_rate_not_fallen(position, *venue_rate)?;\n        }\n",
          ""),
     ]),
-    ("F41", "상환 leg에서 슬롯 시작 교환비 검사 제거(같은 슬롯 안의 교환비 하락으로 영수증을 더 받음)", [
+    ("F41", "상환 leg에서 최고 교환비 검사 제거(잠깐 낮춘 교환비로 영수증을 더 받음)", [
         (f"{SRC}/redeem.rs",
          "    require_rate_not_fallen(position, venue_rate)?;\n    Ok(snapshot)\n",
          "    let _ = (position, venue_rate);\n    Ok(snapshot)\n"),
     ]),
-    ("F42", "슬롯 시작 교환비를 동기화마다 갱신(같은 트랜잭션의 동기화로 기준을 내림)", [
+    ("F42", "동기화가 하락을 그대로 받음(누구나 잠깐 낮춘 교환비로 저장값을 내림)", [
         (f"{SRC}/venues.rs",
-         "    if position.rate_slot != slot {\n",
-         "    if position.rate_slot != slot || slot > 0 {\n"),
+         "        guarded.max(position.rate)\n",
+         "        guarded\n"),
+    ]),
+    ("F43", "deallocate에서 최고 교환비 검사 제거(낮춘 교환비로 영수증을 더 태움)", [
+        (f"{SRC}/venues.rs",
+         "        require_rate_not_fallen(&ctx.accounts.vault.positions[index], venue_rate)?;\n",
+         "        let _ = venue_rate;\n"),
+    ]),
+    ("F44", "손실 반영에서 관리자 하한 검사 제거(같은 슬롯에서 더 낮춘 교환비를 반영)", [
+        (f"{SRC}/venues.rs",
+         "    require!(venue_rate >= min_rate, VaultError::VenueRateBelowMinimum);\n",
+         "    let _ = min_rate;\n"),
+    ]),
+    ("F45", "최고 교환비를 갱신하지 않음", [
+        (f"{SRC}/venues.rs",
+         "        position.peak_rate = position.peak_rate.max(venue_rate);\n",
+         ""),
+    ]),
+    ("F46", "상환 몫을 저장값으로(반영 전 손실을 먼저 나가는 사람이 피함)", [
+        (f"{SRC}/redeem.rs",
+         ".map(|(position, venue_rate)| position.rate.min(*venue_rate))",
+         ".map(|(position, _)| position.rate)"),
+    ]),
+    ("F47", "영수증 0인 포지션도 최고값을 유지(손실 뒤 빈 포지션이 예치를 막음)", [
+        (f"{SRC}/venues.rs",
+         "    let rate = if position.units == 0 {\n",
+         "    let rate = if position.units == 0 && false {\n"),
+    ]),
+    ("F48", "allocate에서 최고 교환비 검사 제거(반영 안 된 손실이 있는 처에 손실 전 값으로 배분)", [
+        (f"{SRC}/venues.rs",
+         "    require_rate_not_fallen(&ctx.accounts.vault.positions[index], venue_rate)?;\n\n"
+         "    // 보관 계정 → 중간 계정.",
+         "    let _ = venue_rate;\n\n    // 보관 계정 → 중간 계정."),
     ]),
 ]
 

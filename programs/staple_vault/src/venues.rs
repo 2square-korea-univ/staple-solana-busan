@@ -23,9 +23,20 @@ pub fn name_bytes(name: &str) -> Result<[u8; NAME_LEN as usize]> {
     Ok(out)
 }
 
-/// 포지션 하나의 교환비를 랜딩처 장부에서 읽어 갱신한다. 상승은 `max_rate_apr_bps`로 묶는다.
+/// 포지션 하나의 교환비를 랜딩처 장부에서 읽어 갱신한다. 상승은 `max_rate_apr_bps`로 묶고,
+/// 하락은 반영하지 않는다. 랜딩처 교환비의 최고값은 `peak_rate`에 남긴다.
 /// `state`가 그 포지션의 상태 계정이 아니거나 자산이 다르면 거절한다.
-/// 이 슬롯의 첫 동기화면 갱신 전 교환비를 `slot_start_rate`로 남긴다.
+///
+/// 누구나 부르므로, 하락을 받으면 랜딩처 교환비를 잠깐 낮춘 채(플래시 대출, 트랜잭션 묶음)
+/// 동기화해 저장값을 내릴 수 있다. 저장값은 상승 속도 상한으로만 회복되므로 그동안 상환자는
+/// 덜 받고, 낮아진 기준에서 다시 낮춘 교환비로 싸게 예치할 수 있다. 그래서 하락은 관리자가
+/// `recognize_venue_loss`로만 반영한다.
+///
+/// 장부 영수증이 0인 포지션은 교환비가 가치에 들어가지 않으므로 저장값과 최고값을 상승 속도
+/// 상한 없이 지금 값으로 맞춘다. 손실 뒤 영수증 공급이 0이 되어 교환비가 1.0으로 돌아간
+/// 랜딩처가 예치를 막거나, 묵은 높은 교환비로 다음 배분을 부풀려 장부에 올리거나, 잠깐 낮춘
+/// 교환비가 상한 속도로만 회복돼 다음 배분이 장부 가치 검사에 걸리지 않게 하려는 것이다.
+/// 배분하면 랜딩처가 같은 교환비로 영수증을 찍으므로 장부 가치는 보낸 수량과 맞는다.
 pub fn sync_position(
     vault: &mut Vault,
     vault_key: Pubkey,
@@ -49,19 +60,21 @@ pub fn sync_position(
         VaultError::VenueAssetMismatch
     );
 
-    let slot = Clock::get()?.slot;
-    if position.rate_slot != slot {
-        position.slot_start_rate = position.rate;
-        position.rate_slot = slot;
-    }
     let venue_rate = math::rate_from(snapshot.total_underlying, snapshot.total_units)
         .ok_or(VaultError::MathOverflow)?;
-    let rate = math::guard_rate(
+    let guarded = math::guard_rate(
         position.rate,
         venue_rate,
         now.saturating_sub(position.rate_updated_at),
         max_apr,
     );
+    let rate = if position.units == 0 {
+        position.peak_rate = venue_rate;
+        venue_rate
+    } else {
+        position.peak_rate = position.peak_rate.max(venue_rate);
+        guarded.max(position.rate)
+    };
     position.rate = rate;
     position.rate_updated_at = now;
     position.available = snapshot.available;
@@ -78,8 +91,9 @@ pub fn sync_position(
 /// 포지션 순서대로 하나씩 받은 상태 계정으로 모든 포지션을 동기화한다.
 /// 손상 표시된 포지션은 주소만 대조하고 읽지 않는다(망가진 랜딩처가 상환을 막지 못하게).
 ///
-/// 돌려주는 값: 포지션마다 랜딩처 장부의 지금 교환비(상승 속도 상한을 걸기 전). 동기화 뒤 저장값
-/// 이상이다. 손상 표시된 포지션 자리에는 저장된 교환비를 넣는다(평가에서 0으로 본다).
+/// 돌려주는 값: 포지션마다 랜딩처 장부의 지금 교환비(상승 속도 상한을 걸기 전). 손상 표시된
+/// 포지션 자리에는 저장된 교환비를 넣는다(평가에서 0으로 본다). `require_rate_not_fallen`을
+/// 통과한 값은 `peak_rate` 이상이라 저장값 이상이다.
 pub fn sync_all(
     vault: &mut Vault,
     vault_key: Pubkey,
@@ -109,18 +123,16 @@ pub fn sync_all(
     Ok(venue_rates)
 }
 
-/// 랜딩처 교환비가 이 슬롯 시작 때의 저장값보다 낮으면 거절한다(`VenueRateFell`).
+/// 랜딩처 교환비가 지금까지 본 최고값(`peak_rate`)보다 낮으면 거절한다(`VenueRateFell`).
 ///
-/// 하락은 동기화 때 바로 반영되므로, 같은 슬롯 안에서 랜딩처 교환비를 잠깐 낮췄다 되돌리면(플래시
-/// 대출, 트랜잭션 묶음) 예치 가격이 싸지고 랜딩처 출금·in-kind에서 영수증을 더 내주게 된다. 그래서
-/// 값이 걸린 경로(예치, 상환 leg)는 슬롯 시작 값보다 낮은 교환비를 받지 않는다. 실제 손실이면
-/// 누구나 `sync_position`을 먼저 불러 저장값을 내리고 다음 슬롯에 다시 하면 된다.
-/// 버퍼만 쓰는 상환은 이 검사를 하지 않는다(상환이 막히지 않게).
+/// 랜딩처 교환비를 잠깐 낮췄다 되돌리면(플래시 대출, 트랜잭션 묶음) 예치 가격이 싸지고 랜딩처
+/// 출금·in-kind에서 영수증을 더 내주게 된다. 그래서 랜딩처 교환비로 값을 정하는 경로(예치,
+/// 상환 leg, `allocate`, `deallocate`)는 최고값보다 낮은 교환비를 받지 않는다. 동기화는 최고값을 내리지
+/// 않으므로 앞선 트랜잭션이나 슬롯에서 낮춰 두어도 통하지 않는다. 실제 손실이면 관리자가
+/// `recognize_venue_loss`로 반영할 때까지 이 경로들이 멈춘다. 버퍼만 쓰는 상환은 저장값만
+/// 쓰므로 이 검사를 하지 않는다(상환이 막히지 않게).
 pub fn require_rate_not_fallen(position: &Position, venue_rate: u64) -> Result<()> {
-    require!(
-        venue_rate >= position.slot_start_rate,
-        VaultError::VenueRateFell
-    );
+    require!(venue_rate >= position.peak_rate, VaultError::VenueRateFell);
     Ok(())
 }
 
@@ -435,8 +447,7 @@ fn push_position(
         rate_updated_at: Clock::get()?.unix_timestamp,
         available: snapshot.available,
         impaired: false,
-        slot_start_rate: rate,
-        rate_slot: Clock::get()?.slot,
+        peak_rate: rate,
     });
     emit!(PositionAdded {
         vault: vault_key,
@@ -501,6 +512,52 @@ pub fn add_share_position(ctx: Context<AddSharePosition>, venue_index: u8) -> Re
         staging,
         None,
     )
+}
+
+pub fn recognize_venue_loss(
+    ctx: Context<RecognizeVenueLoss>,
+    position_index: u8,
+    min_rate: u64,
+) -> Result<()> {
+    let now = Clock::get()?.unix_timestamp;
+    let vault_key = ctx.accounts.vault.key();
+    let vault = &mut ctx.accounts.vault;
+    let index = position_index as usize;
+    require!(
+        index < vault.positions.len(),
+        VaultError::PositionNotRegistered
+    );
+    let kind = vault.venues[vault.positions[index].venue_index as usize].kind;
+    let asset_mint = vault.assets[vault.positions[index].asset_index as usize].mint;
+    let position = &mut vault.positions[index];
+    require_keys_eq!(
+        ctx.accounts.venue_state.key(),
+        position.venue_state,
+        VaultError::VenueAccountMismatch
+    );
+    let snapshot = adapters::snapshot(kind, &ctx.accounts.venue_state.to_account_info())?;
+    require_keys_eq!(
+        snapshot.liquidity_mint,
+        asset_mint,
+        VaultError::VenueAssetMismatch
+    );
+    let venue_rate = math::rate_from(snapshot.total_underlying, snapshot.total_units)
+        .ok_or(VaultError::MathOverflow)?;
+    require!(venue_rate >= min_rate, VaultError::VenueRateBelowMinimum);
+
+    if venue_rate < position.rate {
+        position.rate = venue_rate;
+        position.rate_updated_at = now;
+    }
+    position.peak_rate = venue_rate;
+    position.available = snapshot.available;
+    emit!(VenueLossRecognized {
+        vault: vault_key,
+        position_index,
+        venue_rate,
+        rate: position.rate,
+    });
+    Ok(())
 }
 
 pub fn sync(ctx: Context<SyncPosition>, position_index: u8) -> Result<()> {
@@ -611,13 +668,17 @@ pub fn allocate<'info>(
             now,
         )?;
     }
-    sync_position(
+    let snapshot = sync_position(
         &mut ctx.accounts.vault,
         vault_key,
         index,
         accounts.state,
         now,
     )?;
+    let venue_rate = math::rate_from(snapshot.total_underlying, snapshot.total_units)
+        .ok_or(VaultError::MathOverflow)?;
+    // 반영되지 않은 손실이 있는 랜딩처에 보내면 새 영수증이 손실 전 저장값으로 장부에 오른다.
+    require_rate_not_fallen(&ctx.accounts.vault.positions[index], venue_rate)?;
 
     // 보관 계정 → 중간 계정. 금고 PDA 서명은 토큰 프로그램에만 넘긴다.
     let staging_before = ctx.accounts.staging.amount;
@@ -733,13 +794,16 @@ pub fn deallocate<'info>(
     let accounts = infos.venue_accounts();
     check_venue_accounts(&ctx.accounts.vault, &vault_key, index, &accounts)?;
     if !position.impaired {
-        sync_position(
+        let snapshot = sync_position(
             &mut ctx.accounts.vault,
             vault_key,
             index,
             accounts.state,
             now,
         )?;
+        let venue_rate = math::rate_from(snapshot.total_underlying, snapshot.total_units)
+            .ok_or(VaultError::MathOverflow)?;
+        require_rate_not_fallen(&ctx.accounts.vault.positions[index], venue_rate)?;
     }
     let drop = booked_drop(&ctx.accounts.vault.positions[index], units)?;
 
@@ -866,6 +930,20 @@ pub struct AddSharePosition<'info> {
 #[derive(Accounts)]
 pub struct SyncPosition<'info> {
     #[account(mut, seeds = [VAULT_SEED, vault.admin.as_ref()], bump = vault.bump)]
+    pub vault: Box<Account<'info, Vault>>,
+    /// CHECK: 포지션의 상태 계정과 같은지 본문에서 확인하고, 어댑터가 소유 프로그램과 배치를 확인한다.
+    pub venue_state: UncheckedAccount<'info>,
+}
+
+#[derive(Accounts)]
+pub struct RecognizeVenueLoss<'info> {
+    pub admin: Signer<'info>,
+    #[account(
+        mut,
+        seeds = [VAULT_SEED, vault.admin.as_ref()],
+        bump = vault.bump,
+        has_one = admin @ VaultError::Unauthorized
+    )]
     pub vault: Box<Account<'info, Vault>>,
     /// CHECK: 포지션의 상태 계정과 같은지 본문에서 확인하고, 어댑터가 소유 프로그램과 배치를 확인한다.
     pub venue_state: UncheckedAccount<'info>,
