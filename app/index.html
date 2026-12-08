@@ -103,7 +103,7 @@
       <section class="section rules" id="rules" aria-labelledby="rules-title">
         <div class="container stack">
           <div class="stack__pane">
-            <h2 id="rules-title">운영사도 못 바꾸는 규칙</h2>
+            <h2 id="rules-title">프로그램이 지키는 규칙</h2>
             <p class="lead">한도와 상환은 프로그램이 지킨다. 화면은 그 결과를 그대로 보여 준다.</p>
             <a class="text-link" href="app/">앱에서 직접 해 보기</a>
           </div>
@@ -128,7 +128,7 @@
             </article>
             <article class="stack__item">
               <h3>상환은 가격을 쓰지 않는다</h3>
-              <p>STAPLE을 태우면 금고의 모든 자산을 지분 비율대로 받는다. 관리자는 막지도, 수량을 바꾸지도 못한다.</p>
+              <p>STAPLE을 태우면 금고의 모든 자산을 지분 비율대로 받는다. 상환을 끄거나 수량을 바꾸는 관리자 명령은 없다.</p>
               <figure class="shot">
                 <div class="shot__frame" data-slot="rule-redeem" data-kind="product" data-alt="상환 완료와 받은 자산" style="aspect-ratio: 485 / 728">
                   <img src="/screens/stack-redeem.webp" width="485" height="728" alt="상환 패널. 500 STAPLE 상환 완료, 받은 자산 312.50 mUSDC와 18.75 BPLR" loading="lazy" />
@@ -181,7 +181,7 @@
               </thead>
               <tbody>
                 <tr>
-                  <th scope="row">통합 테스트 47개</th>
+                  <th scope="row">통합 테스트 49개</th>
                   <td>예치, 상환, NAV, 권한, 반올림 경계, 시연용 faucet. 로컬 validator에서 모두 통과</td>
                   <td><code>tests/staple_vault.ts</code></td>
                 </tr>
@@ -191,8 +191,8 @@
                   <td><code>programs/staple_vault/src/math.rs</code></td>
                 </tr>
                 <tr>
-                  <th scope="row">결함 주입 18개</th>
-                  <td>프로그램에 결함을 하나씩 넣은 18회 모두 테스트 실패. 시연용 faucet 결함 4개 포함</td>
+                  <th scope="row">결함 주입 20개</th>
+                  <td>프로그램에 결함을 하나씩 넣은 20회 모두 테스트 실패. 시연용 faucet 결함 4개와 독립 리뷰가 찾은 결함 2개 포함</td>
                   <td><code>hackathon/test-log.md</code></td>
                 </tr>
                 <tr>
@@ -202,8 +202,13 @@
                 </tr>
                 <tr>
                   <th scope="row">관리자 권한</th>
-                  <td>자산 등록, 가격, 한도까지. 예치 자산 인출과 상환 차단은 못 한다</td>
+                  <td>자산 등록, 가격, 한도까지. 예치 자산을 꺼내거나 상환을 끄는 명령은 없다</td>
                   <td><code>programs/staple_vault/src/lib.rs</code></td>
+                </tr>
+                <tr>
+                  <th scope="row">믿어야 하는 것</th>
+                  <td>자산 발행사의 동결 권한과 Token-2022 확장, 배포 키의 프로그램 업그레이드 권한. 관리자가 동결 권한을 가진 자산을 등록하면 상환이 막힐 수 있다</td>
+                  <td><code>README.md</code></td>
                 </tr>
                 <tr>
                   <th scope="row">아직 없는 것</th>
@@ -237,7 +242,7 @@
             </li>
             <li class="timeline__slot">
               <p class="timeline__when">2027년 상반기 목표</p>
-              <p class="timeline__what">외부 감사 후 메인넷</p>
+              <p class="timeline__what">업그레이드 권한 다중서명과 잠금, 등록 자산의 확장 제한, 외부 감사 후 메인넷</p>
             </li>
           </ol>
         </div>

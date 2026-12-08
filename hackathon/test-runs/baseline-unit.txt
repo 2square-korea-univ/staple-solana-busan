@@ -1,13 +1,13 @@
 running 11 tests
 test math::tests::deposit_never_lowers_nav_per_share ... ok
-test math::tests::redeem_never_lowers_remaining_balance_per_share ... ok
-test math::tests::redeem_rounds_down_and_never_exceeds_pro_rata ... ok
 test math::tests::later_deposit_rounds_shares_down ... ok
+test math::tests::first_deposit_locks_dead_shares ... ok
+test math::tests::redeem_rounds_down_and_never_exceeds_pro_rata ... ok
 test math::tests::share_price_starts_at_one_dollar_and_rounds_down ... ok
 test math::tests::value_handles_zero_and_eighteen_decimals ... ok
+test math::tests::redeem_never_lowers_remaining_balance_per_share ... ok
 test math::tests::value_of_one_usdc_is_one_dollar ... ok
 test math::tests::value_overflow_returns_none ... ok
-test math::tests::first_deposit_locks_dead_shares ... ok
 test math::tests::value_rounds_down_for_the_depositor_and_up_for_the_vault ... ok
 test math::tests::weight_cap_is_inclusive_at_the_boundary ... ok
 test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s

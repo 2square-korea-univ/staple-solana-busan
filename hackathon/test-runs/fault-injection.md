@@ -11,9 +11,9 @@
 ```
 
 - 단위 테스트: 9 통과, 2 실패
-    - math::tests::redeem_rounds_down_and_never_exceeds_pro_rata
     - math::tests::redeem_never_lowers_remaining_balance_per_share
-- 통합 테스트: 42 통과, 5 실패
+    - math::tests::redeem_rounds_down_and_never_exceeds_pro_rata
+- 통합 테스트: 44 통과, 5 실패
     - redeem › rejects minimum amounts with the wrong length or above the payout
     - redeem › pays every asset pro rata, rounds each payout down and never touches prices
     - redeem › leaves the dead shares and their backing behind when every holder exits
@@ -26,7 +26,7 @@
 ```diff
 --- a/programs/staple_vault/src/lib.rs
 +++ b/programs/staple_vault/src/lib.rs
-@@ -618,4 +618,3 @@
+@@ -625,4 +625,3 @@
          seeds = [VAULT_SEED, vault.admin.as_ref()],
 -        bump = vault.bump,
 -        has_one = admin @ VaultError::Unauthorized
@@ -35,7 +35,7 @@
 ```
 
 - 단위 테스트: 11 통과, 0 실패
-- 통합 테스트: 39 통과, 8 실패
+- 통합 테스트: 41 통과, 8 실패
     - set_price and set_asset_config › reject a signer who is not the admin
     - deposit › rejects a first deposit worth no more than the dead shares
     - deposit › mints 1 STAPLE per USD on the first deposit and locks the dead shares
@@ -51,7 +51,7 @@
 ```diff
 --- a/programs/staple_vault/src/lib.rs
 +++ b/programs/staple_vault/src/lib.rs
-@@ -242,3 +242,3 @@
+@@ -249,3 +249,3 @@
          let total_shares_before = vault.total_shares;
 -        let nav_before_ceil = vault.nav(Rounding::Up)?;
 +        let nav_before_ceil = vault.nav(Rounding::Down)?;
@@ -59,7 +59,7 @@
 ```
 
 - 단위 테스트: 11 통과, 0 실패
-- 통합 테스트: 46 통과, 1 실패
+- 통합 테스트: 48 통과, 1 실패
     - nav › prices a later deposit at the NAV rounded up and rounds the shares down
 - 판정: 검출
 
@@ -68,7 +68,7 @@
 ```diff
 --- a/programs/staple_vault/src/lib.rs
 +++ b/programs/staple_vault/src/lib.rs
-@@ -267,3 +267,3 @@
+@@ -274,3 +274,3 @@
  
 -        let value_in = math::asset_value(received, price, decimals, Rounding::Down)
 +        let value_in = math::asset_value(received, price, decimals, Rounding::Up)
@@ -76,7 +76,7 @@
 ```
 
 - 단위 테스트: 11 통과, 0 실패
-- 통합 테스트: 44 통과, 3 실패
+- 통합 테스트: 46 통과, 3 실패
     - deposit › rounding boundary: 99 units of BPLR mint nothing, 100 units mint exactly one share unit
     - deposit › mints shares for an RWA deposit inside its weight cap
     - nav › returns the sum of booked balances at stored prices
@@ -87,7 +87,7 @@
 ```diff
 --- a/programs/staple_vault/src/lib.rs
 +++ b/programs/staple_vault/src/lib.rs
-@@ -228,7 +228,2 @@
+@@ -235,7 +235,2 @@
  
 -        require_keys_eq!(
 -            ctx.accounts.reserve.key(),
@@ -98,7 +98,7 @@
 ```
 
 - 단위 테스트: 11 통과, 0 실패
-- 통합 테스트: 42 통과, 5 실패
+- 통합 테스트: 44 통과, 5 실패
     - deposit › rejects a token account that is not the registered reserve
     - nav › returns the sum of booked balances at stored prices
     - nav › moves when the admin updates the RWA price, and the share price follows
@@ -111,7 +111,7 @@
 ```diff
 --- a/programs/staple_vault/src/lib.rs
 +++ b/programs/staple_vault/src/lib.rs
-@@ -234,6 +234,2 @@
+@@ -241,6 +241,2 @@
          require!(slot.deposits_enabled, VaultError::DepositsDisabled);
 -        require!(
 -            slot.price_is_fresh(now, vault.max_price_age_secs) && vault.prices_fresh(now),
@@ -121,8 +121,9 @@
 ```
 
 - 단위 테스트: 11 통과, 0 실패
-- 통합 테스트: 46 통과, 1 실패
+- 통합 테스트: 47 통과, 2 실패
     - price validity window › rejects deposits once the price is older than the window, and reports it in nav
+    - price validity window › rejects a deposit into a fresh slot while another slot's price is stale
 - 판정: 검출
 
 ## F07 상환의 보관 계정 주소 검사 제거
@@ -130,7 +131,7 @@
 ```diff
 --- a/programs/staple_vault/src/lib.rs
 +++ b/programs/staple_vault/src/lib.rs
-@@ -407,7 +407,2 @@
+@@ -414,7 +414,2 @@
              require_keys_eq!(mint_info.key(), slot.mint, VaultError::SlotAccountMismatch);
 -            require_keys_eq!(
 -                reserve_info.key(),
@@ -141,7 +142,7 @@
 ```
 
 - 단위 테스트: 11 통과, 0 실패
-- 통합 테스트: 46 통과, 1 실패
+- 통합 테스트: 48 통과, 1 실패
     - redeem › rejects a token account passed in place of a reserve
 - 판정: 검출
 
@@ -150,7 +151,7 @@
 ```diff
 --- a/programs/staple_vault/src/lib.rs
 +++ b/programs/staple_vault/src/lib.rs
-@@ -288,3 +288,3 @@
+@@ -295,3 +295,3 @@
              .balance
 -            .checked_add(received)
 +            .checked_add(amount)
@@ -158,7 +159,7 @@
 ```
 
 - 단위 테스트: 11 통과, 0 실패
-- 통합 테스트: 45 통과, 2 실패
+- 통합 테스트: 47 통과, 2 실패
     - a vault with every slot filled › books only what a transfer-fee asset actually delivers
     - a vault with every slot filled › redeems all eight slots in one transaction signed by the holder alone
 - 판정: 검출
@@ -168,7 +169,7 @@
 ```diff
 --- a/programs/staple_vault/src/lib.rs
 +++ b/programs/staple_vault/src/lib.rs
-@@ -299,6 +299,2 @@
+@@ -306,6 +306,2 @@
          let nav_after = vault.nav(Rounding::Down)?;
 -        require!(
 -            math::within_weight_cap(slot_value_ceil, nav_after, max_weight_bps),
@@ -178,7 +179,7 @@
 ```
 
 - 단위 테스트: 11 통과, 0 실패
-- 통합 테스트: 39 통과, 8 실패
+- 통합 테스트: 41 통과, 8 실패
     - deposit › does not let a weight-capped RWA asset seed an empty vault
     - deposit › mints 1 STAPLE per USD on the first deposit and locks the dead shares
     - deposit › rounding boundary: 99 units of BPLR mint nothing, 100 units mint exactly one share unit
@@ -203,7 +204,7 @@
 
 - 단위 테스트: 10 통과, 1 실패
     - math::tests::first_deposit_locks_dead_shares
-- 통합 테스트: 45 통과, 2 실패
+- 통합 테스트: 47 통과, 2 실패
     - deposit › mints 1 STAPLE per USD on the first deposit and locks the dead shares
     - redeem › leaves the dead shares and their backing behind when every holder exits
 - 판정: 검출
@@ -213,7 +214,7 @@
 ```diff
 --- a/programs/staple_vault/src/lib.rs
 +++ b/programs/staple_vault/src/lib.rs
-@@ -290,6 +290,2 @@
+@@ -297,6 +297,2 @@
              .ok_or(VaultError::MathOverflow)?;
 -        require!(
 -            slot.balance <= slot.deposit_cap,
@@ -223,7 +224,7 @@
 ```
 
 - 단위 테스트: 11 통과, 0 실패
-- 통합 테스트: 44 통과, 3 실패
+- 통합 테스트: 46 통과, 3 실패
     - deposit › rejects a deposit over the asset deposit cap
     - nav › returns the sum of booked balances at stored prices
     - nav › moves when the admin updates the RWA price, and the share price follows
@@ -234,7 +235,7 @@
 ```diff
 --- a/programs/staple_vault/src/lib.rs
 +++ b/programs/staple_vault/src/lib.rs
-@@ -592,4 +592,3 @@
+@@ -599,4 +599,3 @@
          seeds = [VAULT_SEED, vault.admin.as_ref()],
 -        bump = vault.bump,
 -        has_one = admin @ VaultError::Unauthorized
@@ -243,7 +244,7 @@
 ```
 
 - 단위 테스트: 11 통과, 0 실패
-- 통합 테스트: 32 통과, 15 실패
+- 통합 테스트: 34 통과, 15 실패
     - register_asset › rejects a signer who is not the admin
     - register_asset › rejects a zero price and an out-of-range weight cap
     - register_asset › registers mock USDC (SPL Token) and mock BPLR (Token-2022, RWA slot)
@@ -266,7 +267,7 @@
 ```diff
 --- a/programs/staple_vault/src/lib.rs
 +++ b/programs/staple_vault/src/lib.rs
-@@ -392,8 +392,2 @@
+@@ -399,8 +399,2 @@
              .ok_or(VaultError::MathOverflow)?;
 -        for (slot, amount) in vault.assets.iter_mut().zip(amounts_out.iter()) {
 -            slot.balance = slot
@@ -278,7 +279,7 @@
 ```
 
 - 단위 테스트: 11 통과, 0 실패
-- 통합 테스트: 44 통과, 3 실패
+- 통합 테스트: 46 통과, 3 실패
     - redeem › pays every asset pro rata, rounds each payout down and never touches prices
     - redeem › leaves the dead shares and their backing behind when every holder exits
     - a vault with every slot filled › redeems all eight slots in one transaction signed by the holder alone
@@ -289,7 +290,7 @@
 ```diff
 --- a/programs/staple_vault/src/lib.rs
 +++ b/programs/staple_vault/src/lib.rs
-@@ -515,3 +515,3 @@
+@@ -522,3 +522,3 @@
          let now = Clock::get()?.unix_timestamp;
 -        let nav_usd = vault.nav(Rounding::Down)?;
 +        let nav_usd = vault.nav(Rounding::Up)?;
@@ -297,7 +298,7 @@
 ```
 
 - 단위 테스트: 11 통과, 0 실패
-- 통합 테스트: 46 통과, 1 실패
+- 통합 테스트: 48 통과, 1 실패
     - nav › moves when the admin updates the RWA price, and the share price follows
 - 판정: 검출
 
@@ -306,7 +307,7 @@
 ```diff
 --- a/programs/staple_vault/src/lib.rs
 +++ b/programs/staple_vault/src/lib.rs
-@@ -680,4 +680,3 @@
+@@ -687,4 +687,3 @@
          seeds = [VAULT_SEED, vault.admin.as_ref()],
 -        bump = vault.bump,
 -        has_one = admin @ VaultError::Unauthorized
@@ -315,7 +316,7 @@
 ```
 
 - 단위 테스트: 11 통과, 0 실패
-- 통합 테스트: 44 통과, 3 실패
+- 통합 테스트: 46 통과, 3 실패
     - faucet for demo tokens › rejects a signer who is not the admin
     - faucet for demo tokens › rejects a zero amount and an asset the vault does not hold
     - faucet for demo tokens › pays a fixed amount once per wallet and leaves the vault books alone
@@ -326,7 +327,7 @@
 ```diff
 --- a/programs/staple_vault/src/lib.rs
 +++ b/programs/staple_vault/src/lib.rs
-@@ -464,7 +464,2 @@
+@@ -471,7 +471,2 @@
          ctx.accounts.vault.slot_index(&mint_key)?;
 -        let authority: Option<Pubkey> = ctx.accounts.asset_mint.mint_authority.into();
 -        require!(
@@ -337,7 +338,7 @@
 ```
 
 - 단위 테스트: 11 통과, 0 실패
-- 통합 테스트: 46 통과, 1 실패
+- 통합 테스트: 48 통과, 1 실패
     - faucet for demo tokens › refuses an asset whose mint authority is not the faucet
 - 판정: 검출
 
@@ -353,7 +354,7 @@
  anchor-spl = "1.2.2"
 --- a/programs/staple_vault/src/lib.rs
 +++ b/programs/staple_vault/src/lib.rs
-@@ -687,3 +687,3 @@
+@@ -694,3 +694,3 @@
      #[account(
 -        init,
 +        init_if_needed,
@@ -361,7 +362,7 @@
 ```
 
 - 단위 테스트: 11 통과, 0 실패
-- 통합 테스트: 46 통과, 1 실패
+- 통합 테스트: 48 통과, 1 실패
     - faucet for demo tokens › works for a Token-2022 asset and opens only once per asset
 - 판정: 검출
 
@@ -377,7 +378,7 @@
  anchor-spl = "1.2.2"
 --- a/programs/staple_vault/src/lib.rs
 +++ b/programs/staple_vault/src/lib.rs
-@@ -711,3 +711,3 @@
+@@ -718,3 +718,3 @@
      #[account(
 -        init,
 +        init_if_needed,
@@ -385,6 +386,43 @@
 ```
 
 - 단위 테스트: 11 통과, 0 실패
-- 통합 테스트: 46 통과, 1 실패
+- 통합 테스트: 48 통과, 1 실패
     - faucet for demo tokens › pays a fixed amount once per wallet and leaves the vault books alone
+- 판정: 검출
+
+## F19 상환의 지분 mint 검사(has_one = share_mint) 제거
+
+```diff
+--- a/programs/staple_vault/src/lib.rs
++++ b/programs/staple_vault/src/lib.rs
+@@ -663,4 +663,3 @@
+         seeds = [VAULT_SEED, vault.admin.as_ref()],
+-        bump = vault.bump,
+-        has_one = share_mint
++        bump = vault.bump
+     )]
+```
+
+- 단위 테스트: 11 통과, 0 실패
+- 통합 테스트: 46 통과, 3 실패
+    - redeem › rejects a share mint that is not the vault's, so fake shares cannot drain the vault
+    - redeem › still redeems while deposits are disabled
+    - redeem › leaves the dead shares and their backing behind when every holder exits
+- 판정: 검출
+
+## F20 예치에서 다른 슬롯의 가격 유효 시간 검사 제거
+
+```diff
+--- a/programs/staple_vault/src/lib.rs
++++ b/programs/staple_vault/src/lib.rs
+@@ -242,3 +242,3 @@
+         require!(
+-            slot.price_is_fresh(now, vault.max_price_age_secs) && vault.prices_fresh(now),
++            slot.price_is_fresh(now, vault.max_price_age_secs),
+             VaultError::StalePrice
+```
+
+- 단위 테스트: 11 통과, 0 실패
+- 통합 테스트: 48 통과, 1 실패
+    - price validity window › rejects a deposit into a fresh slot while another slot's price is stale
 - 판정: 검출

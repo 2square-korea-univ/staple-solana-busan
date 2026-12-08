@@ -377,7 +377,7 @@ function AdminForms({ view, program, wallet, run, busy }: Props) {
     <div className="form">
       <p className={isAdmin ? "hint" : "notice"}>
         {isAdmin
-          ? "연결한 지갑이 이 금고의 관리자다. 관리자는 가격과 한도만 바꾼다. 예치된 자산을 꺼내거나 상환을 막지 못한다."
+          ? "연결한 지갑이 이 금고의 관리자다. 관리자는 가격과 한도를 바꾼다. 예치된 자산을 꺼내거나 상환을 끄는 명령은 없다."
           : "연결한 지갑은 관리자가 아니다. 보내면 프로그램이 Unauthorized로 거절한다. 권한 검사를 직접 확인할 수 있다."}
       </p>
       {slot && (

@@ -2,6 +2,7 @@
 name = "staple_vault"
 version = "0.1.0"
 description = "STAPLE multi-asset vault with RWA asset slots (Solana MVP)"
+license = "BUSL-1.1"
 edition.workspace = true
 rust-version.workspace = true
 

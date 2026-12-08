@@ -10,8 +10,8 @@
 - 프로그램 ID (devnet): 예선 후 배포 예정
     - 이유: devnet 공식 RPC 에어드롭이 닫혀 있고(`The RPC faucet is closed on this cluster`), 웹 faucet은 사람이 직접 받아야 한다
     - 배포 명령은 로컬 시연이 쓰는 `solana program deploy`와 같고 `--url`만 바뀐다
-- 테스트: 통합 47개, 단위 11개 모두 통과
-- 결함 주입: 프로그램에 결함을 하나씩 넣은 18회 모두 테스트가 실패했다(검출). 측정 기록은 [hackathon/test-log.md](hackathon/test-log.md)
+- 테스트: 통합 49개, 단위 11개 모두 통과
+- 결함 주입: 프로그램에 결함을 하나씩 넣은 20회 모두 테스트가 실패했다(검출). 측정 기록은 [hackathon/test-log.md](hackathon/test-log.md)
 - 시연 기록: [hackathon/demo-log.md](hackathon/demo-log.md) (스크립트가 쓴 실제 실행 결과)
 - 제출 문서: [hackathon/](hackathon/README.md)
     - [pitch-track2-solana-venture.md](hackathon/pitch-track2-solana-venture.md): 트랙 2 (Solana Venture) 소개서
@@ -67,10 +67,17 @@
     - 피해 크기를 묶는 장치: 자산별 예치 한도, 비중 한도, 가격 유효 시간
     - 저장된 가격이 시장 가격과 벌어진 동안 예치 후 바로 상환하면 그 차이만큼 다른 자산으로 바꿔 갈 수 있다. 수수료가 없어서 막는 장치는 위 한도뿐이다
 - 상환은 가격을 쓰지 않는다
-    - 관리자는 상환을 막거나 상환 수량을 바꿀 수 없다
+    - 관리자 명령에는 예치된 자산을 꺼내거나, 상환을 끄거나, 상환 수량을 바꾸는 것이 없다
     - 가격이 오래됐거나 예치가 꺼져 있어도 상환은 된다(테스트로 확인)
+    - 이 보장은 아래 두 가정(자산 발행자, 프로그램 업그레이드 권한) 안에서만 성립한다
 - 자산 발행자를 믿는다
-    - 발행자가 보관 계정을 동결하거나, 전송에 추가 계정이 필요한 Token-2022 확장(transfer hook)을 켜면 그 자산의 전송이 실패하고 바스켓 상환 전체가 실패한다
+    - 발행자가 보관 계정을 동결하거나, Token-2022 확장(Pausable, PermanentDelegate, transfer hook)으로 전송을 막거나 보관 계정에서 토큰을 빼 가면 그 자산의 전송이 실패하고 바스켓 상환 전체가 실패한다. 전송 수수료를 올리면 받는 수량이 줄어든다
+    - 어떤 자산을 등록할지는 관리자가 고른다. `register_asset`은 mint의 동결 권한과 Token-2022 확장을 보지 않는다. 그래서 관리자가 동결 권한을 가진 자산을 등록하면 관리자가 상환을 막을 수 있다
+    - 메인넷 전에 등록할 수 있는 자산의 확장을 제한한다
+- 프로그램 업그레이드 권한은 배포 키에 있다
+    - 업그레이드 권한이 살아 있는 동안 그 키로 프로그램을 바꿀 수 있다. 위 규칙도 바뀔 수 있다는 뜻이다
+    - devnet 배포 스크립트의 기본값은 배포 키와 금고 관리자 키가 같은 파일이다(`app/scripts/devnet-deploy.sh`, `app/scripts/devnet-init.ts`)
+    - 메인넷 전에 업그레이드 권한을 다중서명으로 옮기고, 외부 감사 뒤에는 잠근다(업그레이드 불가로 고정)
 - Pyth 연동은 자리만 있다
     - 슬롯에 `pyth_feed_id`를 저장하지만 읽지 않는다
 - 수수료, 관리자 교체, 다중서명, 타임락, 자산 슬롯 삭제는 없다
@@ -96,7 +103,7 @@
     error.rs        오류 23개
     events.rs       이벤트 6개
   client/staple.ts  PDA 주소, 프로그램과 같은 계산(bigint), 상환 계정 목록
-  tests/            통합 테스트 47개 (로컬 validator)
+  tests/            통합 테스트 49개 (로컬 validator)
   scripts/
     demo-local.sh   validator 시작 → 배포 → 시연 → 종료
     demo.ts         시연 본문, hackathon/demo-log.md를 쓴다
@@ -148,6 +155,8 @@ anchor build
     anchor build
     ```
 
+    - 웹 앱도 돌릴 거면 앱의 IDL 복사본도 새 프로그램 ID로 바꾼다: `cd app && yarn sync-idl`. 아래 "웹 앱 (app/)"을 본다
+
 - 단위 테스트 (정수 연산과 반올림)
 
     ```sh
@@ -164,7 +173,7 @@ anchor build
     - 지갑이 `~/.config/solana/id.json`에 없으면 `--provider.wallet <키 파일>`을 붙인다
     - validator는 RPC 8899, faucet 9900, gossip 8801, 그 밖의 포트 8802~8852를 쓴다(`Anchor.toml`의 `[test.validator]`). gossip을 기본값 8000에 두면 같은 컴퓨터에 다른 validator가 떠 있을 때 시작하지 못한다. 시연 스크립트 두 개도 같은 포트를 쓴다
 
-- 결함 주입 (프로그램에 결함을 하나씩 넣고 위 두 테스트를 돌린다. 18회에 25분쯤)
+- 결함 주입 (프로그램에 결함을 하나씩 넣고 위 두 테스트를 돌린다. 20회에 30분쯤)
 
     ```sh
     WORK="$(mktemp -d)"
@@ -228,6 +237,10 @@ anchor build                          # target/deploy에 프로그램(.so)과 �
 bash app/scripts/localnet.sh          # validator 시작(포트 8899) → 프로그램 배포. validator는 켜 둔다
 cd app && yarn install && yarn dev    # http://localhost:5173/ 랜딩, http://localhost:5173/app/ 앱
 ```
+
+- 새로 클론해 `anchor keys sync`로 프로그램 ID가 바뀌었다면 `yarn dev` 전에 `yarn sync-idl`을 한 번 돌린다(`app/` 안에서)
+    - 앱은 `app/src/idl/staple_vault.json`의 주소로 프로그램을 찾는다. 이 단계를 빼면 앱이 저장소의 원래 ID(`B9Gvy3Yb…`)를 찾다가 "프로그램이 배포돼 있지 않다"로 멈춘다. `localnet.sh`도 두 주소가 다르면 경고한다
+    - IDL을 바꾸지 않으려면 `VITE_STPL_PROGRAM_ID=<새 프로그램 ID> yarn dev`로 줘도 된다
 
 - 앱에서 "데모 지갑 연결" 다음 "데모 금고 만들기"를 누르면 시연과 같은 금고가 생긴다
     - 모의 자산 mUSDC(SPL Token)와 BPLR(Token-2022, 온체인 메타데이터)를 만들고 발행 권한을 faucet PDA로 넘긴다
@@ -329,3 +342,7 @@ app/
 5. 공개 앱: main에 push하면 `.github/workflows/pages.yml`이 `yarn build:devnet`으로 빌드해 GitHub Pages에 올린다. 비밀값은 쓰지 않는다
 - CLI 시연(`scripts/demo.ts`)도 devnet에서 돈다: `STPL_RPC_URL=https://api.devnet.solana.com STPL_WALLET=<devnet 지갑> yarn demo`. 한 번에 약 0.62 SOL이 나간다(로컬 실측)
 - 메인넷 배포와 실제 자산 사용은 이 MVP의 범위가 아니다
+
+## 라이선스
+
+[Business Source License 1.1](LICENSE). 비상업적 평가·연구·교육·해커톤 심사와 devnet·로컬 실행은 허용하고, 프로덕션·메인넷 운영은 허용하지 않는다. 공개 4년 뒤인 2030-12-09에 GPL-2.0-or-later로 바뀐다.

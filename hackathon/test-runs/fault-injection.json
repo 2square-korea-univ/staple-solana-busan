@@ -1,6 +1,6 @@
 {
-  "commit": "53d2df97d6557b29f90fdeccbd40796fcf5bdf28",
-  "started_at": "2026-12-07T23:47:05+00:00",
+  "commit": "4593fccd915518123b50e2880c2456801c079c46",
+  "started_at": "2026-12-08T08:21:52+00:00",
   "versions": {
     "anchor": "anchor-cli 1.2.2",
     "solana": "solana-cli 4.4.2 (src:1def29ed; feat:9fd5a0b5, client:Agave)",
@@ -10,9 +10,9 @@
   },
   "baseline": {
     "unit_passed": 11,
-    "integration_passed": 47
+    "integration_passed": 49
   },
-  "finished_at": "2026-12-08T00:10:58+00:00",
+  "finished_at": "2026-12-08T08:53:29+00:00",
   "faults": [
     {
       "id": "F01",
@@ -22,8 +22,8 @@
       "integration_not_run": 0,
       "caught": true,
       "unit_failing": [
-        "math::tests::redeem_rounds_down_and_never_exceeds_pro_rata",
-        "math::tests::redeem_never_lowers_remaining_balance_per_share"
+        "math::tests::redeem_never_lowers_remaining_balance_per_share",
+        "math::tests::redeem_rounds_down_and_never_exceeds_pro_rata"
       ],
       "integration_failing": [
         "redeem › rejects minimum amounts with the wrong length or above the payout",
@@ -32,7 +32,7 @@
         "a vault with every slot filled › rejects a redeem that would burn shares for nothing",
         "a vault with every slot filled › redeems all eight slots in one transaction signed by the holder alone"
       ],
-      "seconds": 76
+      "seconds": 85
     },
     {
       "id": "F02",
@@ -52,7 +52,7 @@
         "nav › moves when the admin updates the RWA price, and the share price follows",
         "nav › prices a later deposit at the NAV rounded up and rounds the shares down"
       ],
-      "seconds": 77
+      "seconds": 88
     },
     {
       "id": "F03",
@@ -65,7 +65,7 @@
       "integration_failing": [
         "nav › prices a later deposit at the NAV rounded up and rounds the shares down"
       ],
-      "seconds": 74
+      "seconds": 88
     },
     {
       "id": "F04",
@@ -80,7 +80,7 @@
         "deposit › mints shares for an RWA deposit inside its weight cap",
         "nav › returns the sum of booked balances at stored prices"
       ],
-      "seconds": 75
+      "seconds": 87
     },
     {
       "id": "F05",
@@ -97,20 +97,21 @@
         "nav › prices a later deposit at the NAV rounded up and rounds the shares down",
         "nav › ignores tokens sent straight to a reserve account"
       ],
-      "seconds": 76
+      "seconds": 88
     },
     {
       "id": "F06",
       "title": "예치의 가격 유효 시간 검사 제거",
       "unit_failed": 0,
-      "integration_failed": 1,
+      "integration_failed": 2,
       "integration_not_run": 0,
       "caught": true,
       "unit_failing": [],
       "integration_failing": [
-        "price validity window › rejects deposits once the price is older than the window, and reports it in nav"
+        "price validity window › rejects deposits once the price is older than the window, and reports it in nav",
+        "price validity window › rejects a deposit into a fresh slot while another slot's price is stale"
       ],
-      "seconds": 77
+      "seconds": 86
     },
     {
       "id": "F07",
@@ -123,7 +124,7 @@
       "integration_failing": [
         "redeem › rejects a token account passed in place of a reserve"
       ],
-      "seconds": 77
+      "seconds": 89
     },
     {
       "id": "F08",
@@ -137,7 +138,7 @@
         "a vault with every slot filled › books only what a transfer-fee asset actually delivers",
         "a vault with every slot filled › redeems all eight slots in one transaction signed by the holder alone"
       ],
-      "seconds": 74
+      "seconds": 89
     },
     {
       "id": "F09",
@@ -157,7 +158,7 @@
         "nav › moves when the admin updates the RWA price, and the share price follows",
         "nav › prices a later deposit at the NAV rounded up and rounds the shares down"
       ],
-      "seconds": 75
+      "seconds": 87
     },
     {
       "id": "F10",
@@ -173,7 +174,7 @@
         "deposit › mints 1 STAPLE per USD on the first deposit and locks the dead shares",
         "redeem › leaves the dead shares and their backing behind when every holder exits"
       ],
-      "seconds": 76
+      "seconds": 87
     },
     {
       "id": "F11",
@@ -188,7 +189,7 @@
         "nav › returns the sum of booked balances at stored prices",
         "nav › moves when the admin updates the RWA price, and the share price follows"
       ],
-      "seconds": 76
+      "seconds": 86
     },
     {
       "id": "F12",
@@ -215,7 +216,7 @@
         "redeem › still redeems while deposits are disabled",
         "redeem › leaves the dead shares and their backing behind when every holder exits"
       ],
-      "seconds": 72
+      "seconds": 82
     },
     {
       "id": "F13",
@@ -230,7 +231,7 @@
         "redeem › leaves the dead shares and their backing behind when every holder exits",
         "a vault with every slot filled › redeems all eight slots in one transaction signed by the holder alone"
       ],
-      "seconds": 76
+      "seconds": 86
     },
     {
       "id": "F14",
@@ -243,7 +244,7 @@
       "integration_failing": [
         "nav › moves when the admin updates the RWA price, and the share price follows"
       ],
-      "seconds": 77
+      "seconds": 87
     },
     {
       "id": "F15",
@@ -258,7 +259,7 @@
         "faucet for demo tokens › rejects a zero amount and an asset the vault does not hold",
         "faucet for demo tokens › pays a fixed amount once per wallet and leaves the vault books alone"
       ],
-      "seconds": 73
+      "seconds": 115
     },
     {
       "id": "F16",
@@ -271,7 +272,7 @@
       "integration_failing": [
         "faucet for demo tokens › refuses an asset whose mint authority is not the faucet"
       ],
-      "seconds": 77
+      "seconds": 87
     },
     {
       "id": "F17",
@@ -284,7 +285,7 @@
       "integration_failing": [
         "faucet for demo tokens › works for a Token-2022 asset and opens only once per asset"
       ],
-      "seconds": 76
+      "seconds": 115
     },
     {
       "id": "F18",
@@ -297,7 +298,35 @@
       "integration_failing": [
         "faucet for demo tokens › pays a fixed amount once per wallet and leaves the vault books alone"
       ],
-      "seconds": 76
+      "seconds": 93
+    },
+    {
+      "id": "F19",
+      "title": "상환의 지분 mint 검사(has_one = share_mint) 제거",
+      "unit_failed": 0,
+      "integration_failed": 3,
+      "integration_not_run": 0,
+      "caught": true,
+      "unit_failing": [],
+      "integration_failing": [
+        "redeem › rejects a share mint that is not the vault's, so fake shares cannot drain the vault",
+        "redeem › still redeems while deposits are disabled",
+        "redeem › leaves the dead shares and their backing behind when every holder exits"
+      ],
+      "seconds": 85
+    },
+    {
+      "id": "F20",
+      "title": "예치에서 다른 슬롯의 가격 유효 시간 검사 제거",
+      "unit_failed": 0,
+      "integration_failed": 1,
+      "integration_not_run": 0,
+      "caught": true,
+      "unit_failing": [],
+      "integration_failing": [
+        "price validity window › rejects a deposit into a fresh slot while another slot's price is stale"
+      ],
+      "seconds": 88
     }
   ]
 }

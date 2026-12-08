@@ -1,13 +1,13 @@
   staple_vault
     initialize_vault
       ✔ rejects a zero price validity window
-      ✔ creates the vault and a share mint that only the vault can mint (2127ms)
+      ✔ creates the vault and a share mint that only the vault can mint (1931ms)
       ✔ cannot be initialized twice by the same admin
     register_asset
       ✔ rejects a signer who is not the admin
       ✔ rejects a zero price and an out-of-range weight cap
       ✔ rejects the share mint as an asset
-      ✔ registers mock USDC (SPL Token) and mock BPLR (Token-2022, RWA slot) (1031ms)
+      ✔ registers mock USDC (SPL Token) and mock BPLR (Token-2022, RWA slot) (953ms)
       ✔ rejects registering the same asset twice
     set_price and set_asset_config
       ✔ reject a signer who is not the admin
@@ -15,46 +15,48 @@
     deposit
       ✔ rejects a first deposit worth no more than the dead shares
       ✔ does not let a weight-capped RWA asset seed an empty vault
-      ✔ mints 1 STAPLE per USD on the first deposit and locks the dead shares (493ms)
+      ✔ mints 1 STAPLE per USD on the first deposit and locks the dead shares (458ms)
       ✔ rejects a zero amount and a share minimum that is not met
-      ✔ rounding boundary: 99 units of BPLR mint nothing, 100 units mint exactly one share unit (504ms)
-      ✔ mints shares for an RWA deposit inside its weight cap (535ms)
+      ✔ rounding boundary: 99 units of BPLR mint nothing, 100 units mint exactly one share unit (472ms)
+      ✔ mints shares for an RWA deposit inside its weight cap (485ms)
       ✔ rejects an RWA deposit that would push its weight over the cap
-      ✔ rejects a deposit over the asset deposit cap (1074ms)
-      ✔ rejects deposits while the asset is disabled (1079ms)
+      ✔ rejects a deposit over the asset deposit cap (967ms)
+      ✔ rejects deposits while the asset is disabled (967ms)
       ✔ rejects a token account that is not the registered reserve
-      ✔ rejects an asset that is not registered (2175ms)
+      ✔ rejects an asset that is not registered (1933ms)
     nav
       ✔ returns the sum of booked balances at stored prices
-      ✔ moves when the admin updates the RWA price, and the share price follows (536ms)
-      ✔ prices a later deposit at the NAV rounded up and rounds the shares down (534ms)
-      ✔ ignores tokens sent straight to a reserve account (547ms)
+      ✔ moves when the admin updates the RWA price, and the share price follows (471ms)
+      ✔ prices a later deposit at the NAV rounded up and rounds the shares down (485ms)
+      ✔ ignores tokens sent straight to a reserve account (487ms)
     redeem
       ✔ rejects zero shares and malformed remaining accounts
       ✔ rejects a token account passed in place of a reserve
       ✔ rejects minimum amounts with the wrong length or above the payout
-      ✔ pays every asset pro rata, rounds each payout down and never touches prices (488ms)
+      ✔ pays every asset pro rata, rounds each payout down and never touches prices (440ms)
       ✔ does not let someone else burn a holder's shares
+      ✔ rejects a share mint that is not the vault's, so fake shares cannot drain the vault (1454ms)
       ✔ rejects redeeming more shares than the holder owns
-      ✔ still redeems while deposits are disabled (2644ms)
-      ✔ leaves the dead shares and their backing behind when every holder exits (1058ms)
+      ✔ still redeems while deposits are disabled (2419ms)
+      ✔ leaves the dead shares and their backing behind when every holder exits (971ms)
     a vault with every slot filled
-      ✔ registers eight assets and rejects a ninth (4802ms)
-      ✔ rejects a redeem that would burn shares for nothing (526ms)
+      ✔ registers eight assets and rejects a ninth (4333ms)
+      ✔ rejects a redeem that would burn shares for nothing (495ms)
       ✔ does not fit a legacy transaction when a separate fee payer signs too
-      ✔ books only what a transfer-fee asset actually delivers (521ms)
-      ✔ redeems all eight slots in one transaction signed by the holder alone (3773ms)
+      ✔ books only what a transfer-fee asset actually delivers (466ms)
+      ✔ redeems all eight slots in one transaction signed by the holder alone (3376ms)
     price validity window
-      ✔ accepts a deposit while the price is fresh (1056ms)
+      ✔ accepts a deposit while the price is fresh (967ms)
       ✔ rejects deposits once the price is older than the window, and reports it in nav (7009ms)
-      ✔ still redeems while the price is stale (481ms)
-      ✔ accepts deposits again after the admin refreshes the price (1080ms)
+      ✔ still redeems while the price is stale (259ms)
+      ✔ accepts deposits again after the admin refreshes the price (983ms)
+      ✔ rejects a deposit into a fresh slot while another slot's price is stale (13977ms)
     faucet for demo tokens
       ✔ rejects a signer who is not the admin
       ✔ rejects a zero amount and an asset the vault does not hold
       ✔ refuses an asset whose mint authority is not the faucet
-      ✔ pays a fixed amount once per wallet and leaves the vault books alone (3241ms)
-      ✔ works for a Token-2022 asset and opens only once per asset (1634ms)
+      ✔ pays a fixed amount once per wallet and leaves the vault books alone (2886ms)
+      ✔ works for a Token-2022 asset and opens only once per asset (1454ms)
 
 
-  47 passing
+  49 passing

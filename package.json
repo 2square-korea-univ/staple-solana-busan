@@ -1,7 +1,7 @@
 {
   "name": "staple-vault-solana",
   "private": true,
-  "license": "UNLICENSED",
+  "license": "BUSL-1.1",
   "scripts": {
     "build": "anchor build",
     "test": "anchor test --validator legacy",
