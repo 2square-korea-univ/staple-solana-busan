@@ -10,8 +10,9 @@
 - [record-demo-log.md](record-demo-log.md): 녹화용 시연을 끝까지 돌린 출력 기록 (2026-12-08)
 - [test-log.md](test-log.md): 테스트와 결함 주입 측정 기록. 장표, 소개서, README, 랜딩 페이지의 테스트 수치는 여기서 옮겼다. 원본 출력은 [test-runs/](test-runs/)
 - [demo-log.md](demo-log.md): 로컬 validator 시연 기록. `scripts/demo.ts`가 쓴다
+- devnet 공개 시연: 프로그램 `B9Gvy3YbEPSicL6cxuWYXsJEjrqWde3VLLHQ8Byr7kc7`, 시연 금고 `9W8yiA9RfuyGwZ16CxKvfz5x8h65uHDJJLhBh2iHLsP6`, 공개 앱 https://2square-korea-univ.github.io/staple-solana-busan/app/ . 누구나 웹 앱에서 시연 금고를 써 볼 수 있다. 배포 절차와 주소 전체는 [../README.md](../README.md)의 "현재 상태"와 "devnet 배포와 공개 앱"
 
 ## 제출할 때 확인할 것
 
 - 제출 양식과 분량: 해커톤 디스코드 안내를 본다
-- devnet 프로그램 ID를 요구하면: [../README.md](../README.md)의 "devnet 배포 절차"대로 배포한 뒤 적는다
+- devnet 프로그램 ID나 시연 주소를 요구하면: 프로그램 `B9Gvy3YbEPSicL6cxuWYXsJEjrqWde3VLLHQ8Byr7kc7`, 공개 앱 https://2square-korea-univ.github.io/staple-solana-busan/app/ 를 적는다

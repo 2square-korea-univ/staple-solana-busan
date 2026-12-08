@@ -569,7 +569,7 @@ async function main(): Promise<void> {
         }
         ok("프로그램 배포", "", deployed.signature);
         info("Program Id", bold(deployed.programId));
-        note("devnet에도 같은 명령(solana program deploy)으로 올린다");
+        note("devnet에도 같은 명령(solana program deploy)으로 올렸다");
       },
     },
     {
@@ -968,9 +968,13 @@ async function main(): Promise<void> {
     seconds: 12,
     run: async () => {
       print();
-      print("    1. devnet 배포 (예선 후)");
-      print("    2. Pyth 가격 연동");
-      print("    3. 실물자산 토큰용 분리 상환과 허용 목록 지원");
+      print(
+        "    공개 앱 (devnet)  https://2square-korea-univ.github.io/staple-solana-busan/app/"
+      );
+      print();
+      print("    1. Pyth 가격 연동");
+      print("    2. 외부 감사");
+      print("    3. 2027년 상반기 메인넷");
       print();
       note("감사합니다");
     },

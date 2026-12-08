@@ -12,6 +12,7 @@
 - 공개 앱: https://2square-korea-univ.github.io/staple-solana-busan/ (랜딩), [/app/](https://2square-korea-univ.github.io/staple-solana-busan/app/) (금고 앱, devnet)
     - 지갑 없이 금고 상태를 읽는다. 예치와 상환은 devnet으로 맞춘 Phantom이나 Solflare와 수수료용 devnet SOL이 필요하다
 - 로컬 validator(`solana-test-validator` 4.4.2)에서도 배포, 테스트, 시연을 확인했다
+- 남은 계획: Pyth 가격 연동, 외부 감사, 2027년 상반기 메인넷
 - 테스트: 통합 49개, 단위 11개 모두 통과
 - 결함 주입: 프로그램에 결함을 하나씩 넣은 20회 모두 테스트가 실패했다(검출). 측정 기록은 [hackathon/test-log.md](hackathon/test-log.md)
 - 시연 기록: [hackathon/demo-log.md](hackathon/demo-log.md) (스크립트가 쓴 실제 실행 결과)
