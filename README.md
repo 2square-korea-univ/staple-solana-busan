@@ -210,17 +210,17 @@ anchor build
     - 지갑이 `~/.config/solana/id.json`에 없으면 `--provider.wallet <키 파일>`을 붙인다
     - validator는 RPC 8899, faucet 9900, gossip 8801, 그 밖의 포트 8802~8852를 쓴다(`Anchor.toml`의 `[test.validator]`). gossip을 기본값 8000에 두면 같은 컴퓨터에 다른 validator가 떠 있을 때 시작하지 못한다. 시연 스크립트 두 개도 같은 포트를 쓴다
 
-- 결함 주입 (프로그램에 결함을 하나씩 넣고 위 두 테스트를 돌린다. 20회에 30분쯤)
+- 결함 주입 (프로그램에 결함을 하나씩 넣고 위 두 테스트를 돌린다. 결함 48개에 4시간쯤, 하나에 약 5분)
 
     ```sh
     WORK="$(mktemp -d)"
     git archive HEAD | tar -x -C "$WORK"
     ln -s "$PWD/node_modules" "$WORK/node_modules"
     mkdir -p "$WORK/target/deploy" && cp target/deploy/*-keypair.json "$WORK/target/deploy/"
-    python3 scripts/fault-injection.py --work "$WORK"
+    python3 scripts/fault-injection.py --work "$WORK" --out docs/test-runs-baskets
     ```
 
-    - 스크립트는 따로 풀어 둔 사본의 소스만 고쳤다가 결함마다 되돌린다. 결과는 `hackathon/test-runs/`에 덮어쓴다
+    - 스크립트는 따로 풀어 둔 사본의 소스만 고쳤다가 결함마다 되돌린다. 결과는 `--out` 폴더에 덮어쓴다(빼면 `hackathon/test-runs/`, 예선 제출 때의 20개 결과가 있다)
     - 지갑이 `~/.config/solana/id.json`에 없으면 `--wallet <키 파일>`을 붙인다
     - 결함 목록, 결과 표, 지난 측정과 견준 값은 [hackathon/test-log.md](hackathon/test-log.md)에 있다
 

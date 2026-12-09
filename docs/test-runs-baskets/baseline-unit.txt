@@ -2,9 +2,9 @@ running 16 tests
 test math::tests::deposit_never_lowers_nav_per_share ... ok
 test math::tests::first_deposit_locks_dead_shares ... ok
 test math::tests::later_deposit_rounds_shares_down ... ok
-test math::tests::rate_is_read_from_the_venue_books_and_rounds_down ... ok
 test math::tests::price_move_buffer_and_per_share_checks_are_inclusive ... ok
 test math::tests::rate_growth_is_capped_by_elapsed_time_and_drops_pass_through ... ok
+test math::tests::rate_is_read_from_the_venue_books_and_rounds_down ... ok
 test math::tests::redeem_never_lowers_remaining_balance_per_share ... ok
 test math::tests::redeem_rounds_down_and_never_exceeds_pro_rata ... ok
 test math::tests::share_price_starts_at_one_dollar_and_rounds_down ... ok
@@ -12,7 +12,7 @@ test math::tests::value_handles_zero_and_eighteen_decimals ... ok
 test math::tests::value_of_one_usdc_is_one_dollar ... ok
 test math::tests::value_overflow_returns_none ... ok
 test math::tests::value_rounds_down_for_the_depositor_and_up_for_the_vault ... ok
-test math::tests::weight_cap_is_inclusive_at_the_boundary ... ok
 test math::tests::venue_withdraw_sizing_covers_the_need_and_stays_within_liquidity ... ok
+test math::tests::weight_cap_is_inclusive_at_the_boundary ... ok
 test math::tests::in_kind_units_are_worth_at_most_the_shortfall_at_the_venue_rate ... ok
 test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s

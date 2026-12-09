@@ -1,49 +1,50 @@
   staple_vault baskets
     staple-usd: diversified dollar basket
-      ✔ creates staple-usd with its own name, share mint, buffer and allocator (2496ms)
+      ✔ creates staple-usd with its own name, share mint, buffer and allocator (2708ms)
       ✔ rejects venue and position setup from anyone but the admin
-      ✔ registers three venues and four positions, and rejects mismatched ones (5462ms)
-      ✔ takes four dollar stables, including Token-2022 PYUSD and yield-bearing USDY (3762ms)
+      ✔ registers three venues and four positions, and rejects mismatched ones (5960ms)
+      ✔ takes four dollar stables, including Token-2022 PYUSD and yield-bearing USDY (4209ms)
       ✔ lets only the allocator move funds to a venue
-      ✔ spreads deposits over three venues inside their caps and keeps a buffer (2148ms)
+      ✔ spreads deposits over three venues inside their caps and keeps a buffer (2123ms)
       ✔ refuses an allocation that would push a venue over its cap
       ✔ refuses an allocation that would leave the buffer below 20%
-      ✔ stops new allocations to a disabled venue but still lets funds come back (2179ms)
+      ✔ stops new allocations to a disabled venue but still lets funds come back (1582ms)
       ✔ rejects venue accounts that do not belong to the position
       ✔ counts venue positions in NAV at their exchange rates
-      ✔ raises NAV and the share price when a venue accrues interest (2386ms)
-      ✔ prices a later deposit at the NAV that includes venue interest (3852ms)
-      ✔ ignores tokens donated straight to a venue's liquidity account (1049ms)
-      ✔ recognizes an exchange-rate jump only as fast as the rate limit allows (7694ms)
-      ✔ redeems from the buffer while venues keep the rest (3403ms)
+      ✔ raises NAV and the share price when a venue accrues interest (2130ms)
+      ✔ prices a later deposit at the NAV that includes venue interest (4280ms)
+      ✔ ignores tokens donated straight to a venue's liquidity account (1044ms)
+      ✔ recognizes an exchange-rate jump only as fast as the rate limit allows (9607ms)
+      ✔ refuses deposits and venue withdrawals while a venue rate sits below its highest seen value (16435ms)
+      ✔ redeems from the buffer while venues keep the rest (3755ms)
       ✔ requires every position's venue state, so a redeem cannot skip a fresh rate
-      ✔ refuses a plain redeem that the buffer cannot pay (3003ms)
-      ✔ pulls the shortfall from a venue when the buffer runs short (3413ms)
-      ✔ keeps NAV when a venue hits 100% utilization and pays the blocked part in cTokens (14055ms)
-      ✔ refuses to pay a blocked marginfi-like position in kind; a smaller redeem still passes (4855ms)
-      ✔ values an impaired position at zero so early redeemers cannot take the buffer at book value (5641ms)
-      ✔ keeps holdings per share, caps and buffers through a mixed sequence of operations (36073ms)
+      ✔ refuses a plain redeem that the buffer cannot pay (3188ms)
+      ✔ pulls the shortfall from a venue when the buffer runs short (3750ms)
+      ✔ keeps NAV when a venue hits 100% utilization and pays the blocked part in cTokens (18733ms)
+      ✔ refuses to pay a blocked marginfi-like position in kind; a smaller redeem still passes (5466ms)
+      ✔ values an impaired position at zero so early redeemers cannot take the buffer at book value (14071ms)
+      ✔ keeps holdings per share, caps and buffers through a mixed sequence of operations (39685ms)
     staple-usd: exchange rate validity window
-      ✔ requires every venue state on deposit, and reports a stale rate in nav (7868ms)
-      ✔ still redeems while rates are stale, because redeem reads them in place (6254ms)
+      ✔ requires every venue state on deposit, and reports a stale rate in nav (8052ms)
+      ✔ still redeems while rates are stale, because redeem reads them in place (6488ms)
     staple-sol: SOL and LST basket
-      ✔ creates staple-sol as a separate vault with a SOL numeraire and its own share mint (2436ms)
-      ✔ mints 1 staple-sol per SOL on the first deposit and values LSTs at their exchange rate (4900ms)
-      ✔ rejects assets of the other basket (1478ms)
-      ✔ raises the staple-sol price as LST exchange rates rise (964ms)
-      ✔ caps how far one price update can move an LST rate (1965ms)
-      ✔ redeems wSOL and every LST pro rata without touching prices (493ms)
+      ✔ creates staple-sol as a separate vault with a SOL numeraire and its own share mint (2681ms)
+      ✔ mints 1 staple-sol per SOL on the first deposit and values LSTs at their exchange rate (5445ms)
+      ✔ rejects assets of the other basket (1612ms)
+      ✔ raises the staple-sol price as LST exchange rates rise (1064ms)
+      ✔ caps how far one price update can move an LST rate (2468ms)
+      ✔ redeems wSOL and every LST pro rata without touching prices (663ms)
 
   staple_vault
     initialize_vault
       ✔ rejects a zero price validity window
-      ✔ creates the vault and a share mint that only the vault can mint (1979ms)
+      ✔ creates the vault and a share mint that only the vault can mint (2147ms)
       ✔ cannot be initialized twice by the same admin
     register_asset
       ✔ rejects a signer who is not the admin
       ✔ rejects a zero price and an out-of-range weight cap
       ✔ rejects the share mint as an asset
-      ✔ registers mock USDC (SPL Token) and mock BPLR (Token-2022, RWA slot) (926ms)
+      ✔ registers mock USDC (SPL Token) and mock BPLR (Token-2022, RWA slot) (1074ms)
       ✔ rejects registering the same asset twice
     set_price and set_asset_config
       ✔ reject a signer who is not the admin
@@ -51,48 +52,48 @@
     deposit
       ✔ rejects a first deposit worth no more than the dead shares
       ✔ does not let a weight-capped RWA asset seed an empty vault
-      ✔ mints 1 STAPLE per USD on the first deposit and locks the dead shares (448ms)
+      ✔ mints 1 STAPLE per USD on the first deposit and locks the dead shares (517ms)
       ✔ rejects a zero amount and a share minimum that is not met
-      ✔ rounding boundary: 99 units of BPLR mint nothing, 100 units mint exactly one share unit (481ms)
-      ✔ mints shares for an RWA deposit inside its weight cap (503ms)
+      ✔ rounding boundary: 99 units of BPLR mint nothing, 100 units mint exactly one share unit (518ms)
+      ✔ mints shares for an RWA deposit inside its weight cap (550ms)
       ✔ rejects an RWA deposit that would push its weight over the cap
-      ✔ rejects a deposit over the asset deposit cap (955ms)
-      ✔ rejects deposits while the asset is disabled (1079ms)
-      ✔ rejects a token account that is not the registered reserve (38ms)
-      ✔ rejects an asset that is not registered (2278ms)
+      ✔ rejects a deposit over the asset deposit cap (1057ms)
+      ✔ rejects deposits while the asset is disabled (1071ms)
+      ✔ rejects a token account that is not the registered reserve
+      ✔ rejects an asset that is not registered (2130ms)
     nav
       ✔ returns the sum of booked balances at stored prices
-      ✔ moves when the admin updates the RWA price, and the share price follows (485ms)
-      ✔ prices a later deposit at the NAV rounded up and rounds the shares down (495ms)
-      ✔ ignores tokens sent straight to a reserve account (488ms)
+      ✔ moves when the admin updates the RWA price, and the share price follows (543ms)
+      ✔ prices a later deposit at the NAV rounded up and rounds the shares down (531ms)
+      ✔ ignores tokens sent straight to a reserve account (536ms)
     redeem
       ✔ rejects zero shares and malformed remaining accounts
       ✔ rejects a token account passed in place of a reserve
       ✔ rejects minimum amounts with the wrong length or above the payout
-      ✔ pays every asset pro rata, rounds each payout down and never touches prices (472ms)
+      ✔ pays every asset pro rata, rounds each payout down and never touches prices (501ms)
       ✔ does not let someone else burn a holder's shares
-      ✔ rejects a share mint that is not the vault's, so fake shares cannot drain the vault (1452ms)
+      ✔ rejects a share mint that is not the vault's, so fake shares cannot drain the vault (1618ms)
       ✔ rejects redeeming more shares than the holder owns
-      ✔ still redeems while deposits are disabled (2408ms)
-      ✔ leaves the dead shares and their backing behind when every holder exits (978ms)
+      ✔ still redeems while deposits are disabled (2667ms)
+      ✔ leaves the dead shares and their backing behind when every holder exits (1073ms)
     a vault with every slot filled
-      ✔ registers eight assets and rejects a ninth (4409ms)
-      ✔ rejects a redeem that would burn shares for nothing (487ms)
+      ✔ registers eight assets and rejects a ninth (4825ms)
+      ✔ rejects a redeem that would burn shares for nothing (547ms)
       ✔ does not fit a legacy transaction when a separate fee payer signs too
-      ✔ books only what a transfer-fee asset actually delivers (461ms)
-      ✔ redeems all eight slots in one transaction signed by the holder alone (3476ms)
+      ✔ books only what a transfer-fee asset actually delivers (520ms)
+      ✔ redeems all eight slots in one transaction signed by the holder alone (3739ms)
     price validity window
-      ✔ accepts a deposit while the price is fresh (968ms)
-      ✔ rejects deposits once the price is older than the window, and reports it in nav (7010ms)
-      ✔ still redeems while the price is stale (280ms)
-      ✔ accepts deposits again after the admin refreshes the price (974ms)
-      ✔ rejects a deposit into a fresh slot while another slot's price is stale (14121ms)
+      ✔ accepts a deposit while the price is fresh (1067ms)
+      ✔ rejects deposits once the price is older than the window, and reports it in nav (7009ms)
+      ✔ still redeems while the price is stale
+      ✔ accepts deposits again after the admin refreshes the price (1203ms)
+      ✔ rejects a deposit into a fresh slot while another slot's price is stale (15288ms)
     faucet for demo tokens
       ✔ rejects a signer who is not the admin
       ✔ rejects a zero amount and an asset the vault does not hold
       ✔ refuses an asset whose mint authority is not the faucet
-      ✔ pays a fixed amount once per wallet and leaves the vault books alone (3231ms)
-      ✔ works for a Token-2022 asset and opens only once per asset (1481ms)
+      ✔ pays a fixed amount once per wallet and leaves the vault books alone (3228ms)
+      ✔ works for a Token-2022 asset and opens only once per asset (1652ms)
 
 
-  80 passing
+  81 passing
