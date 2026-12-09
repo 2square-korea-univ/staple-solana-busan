@@ -10,7 +10,8 @@
 // 2. 배포 지갑이 관리자 키에 만들 비용만큼 SOL을 보낸다. devnet RPC는 에어드롭을 막는다.
 // 3. 로컬 데모와 같은 `createUsdBasket`, `createSolBasket`을 부른다. 가격 유효 시간은 90일,
 //    staple-sol의 wSOL 시드는 1 SOL이다(실제 잔액에서 나간다). LST 시드와 faucet 양도 같은 비율로 줄어든다.
-//    만들다 끊겨 금고만 남은 관리자 키는 `.abandoned-<시각>.json`으로 옆에 치우고 새 키로 다시 만든다.
+//    만들다 끊긴 금고는 체인을 읽어 이어 간다. 배분까지 끝났으면 주소 조회 테이블만 만들고 기록한다.
+//    그 앞에서 끊겼으면 관리자 키를 `.abandoned-<시각>.json`으로 옆에 치우고 새 키로 다시 만든다.
 // 4. 남은 SOL은 0.02만 남기고 배포 지갑으로 돌려보낸다.
 // 5. 공개 주소를 src/deployments/devnet.json의 `baskets`에 쓴다. 웹 앱의 금고 고르기가 이 목록을 보여 준다.
 //
@@ -27,15 +28,22 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Connection, Keypair, LAMPORTS_PER_SOL, PublicKey, SystemProgram, Transaction, sendAndConfirmTransaction } from "@solana/web3.js";
+import { AnchorProvider } from "@anchor-lang/core";
 import {
   CTOKEN_PROGRAM_ID,
   SHARE_PROGRAM_ID,
+  SOL_ASSETS,
+  USD_ASSETS,
+  basketTableAddresses,
+  createLookupTable,
   createSolBasket,
   createUsdBasket,
+  fetchVenueBooks,
+  findBasketTable,
   type BasketReport,
 } from "../src/lib/baskets";
 import { explainError } from "../src/lib/errors";
-import { fetchVault, keypairWallet, makeProgram, programDeployed } from "../src/lib/vault";
+import { fetchMintInfos, fetchVault, keypairWallet, makeProgram, programDeployed } from "../src/lib/vault";
 import { vaultPda } from "../src/lib/staple";
 
 const RPC_URL = process.env.STPL_RPC_URL ?? "https://api.devnet.solana.com";
@@ -89,6 +97,14 @@ async function transfer(from: Keypair, to: PublicKey, lamports: number) {
   );
 }
 
+/** 관리자 키에 남은 SOL을 0.02만 남기고 배포 지갑으로 돌려보낸다. */
+async function returnLeft(admin: Keypair, funder: Keypair, name: string) {
+  const left = await connection.getBalance(admin.publicKey, "confirmed");
+  if (left <= KEEP_LAMPORTS + 5000) return;
+  await transfer(admin, funder.publicKey, left - KEEP_LAMPORTS - 5000);
+  console.log(`${name}  남은 ${sol(left - KEEP_LAMPORTS - 5000)} SOL을 배포 지갑으로 돌려보냄`);
+}
+
 function entryOf(name: string, report: BasketReport): DeployedBasket {
   return {
     name,
@@ -103,6 +119,37 @@ function entryOf(name: string, report: BasketReport): DeployedBasket {
     lookupTable: report.lookupTable?.toBase58() ?? null,
     maxPriceAgeSecs: MAX_PRICE_AGE_SECS,
     createdAt: new Date().toISOString(),
+  };
+}
+
+/**
+ * 만들다 끊긴 금고를 이어 간다. 배분까지 끝났으면(staple-usd는 포지션 4개에 모두 몫이 있음,
+ * staple-sol은 자산 4개에 모두 시드가 있음) 체인에서 보고를 만들고, staple-usd는 테이블이 없으면 만든다.
+ * 그 앞 단계에서 끊겼으면 null.
+ */
+async function finishFromChain(name: string, admin: Keypair): Promise<BasketReport | null> {
+  const program = makeProgram(connection, keypairWallet(admin));
+  const vault = await fetchVault(program, admin.publicKey);
+  if (!vault) return null;
+  const usd = name === "staple-usd";
+  const complete = usd
+    ? vault.assets.length === 4 && vault.venues.length === 3 && vault.positions.length === 4 && vault.positions.every((position) => position.units > 0n)
+    : vault.assets.length === 4 && vault.assets.every((slot) => slot.balance > 0n);
+  if (!complete) return null;
+  const infos = await fetchMintInfos(connection, vault.assets.map((slot) => slot.mint));
+  const symbols = usd ? USD_ASSETS.map((asset) => asset.symbol) : ["wSOL", ...SOL_ASSETS.map((asset) => asset.symbol)];
+  let lookupTable: PublicKey | null = null;
+  if (usd) {
+    const books = await fetchVenueBooks(connection, vault);
+    const needed = basketTableAddresses(program.programId, vault, books);
+    const table = (await findBasketTable(connection, vault, needed)) ?? (await createLookupTable(program.provider as AnchorProvider, needed));
+    lookupTable = table.key;
+  }
+  return {
+    admin: admin.publicKey,
+    vault: vault.address,
+    mints: infos.map((info, index) => ({ mint: info.mint, symbol: symbols[index], programId: info.programId, faucet: usd || index > 0 })),
+    lookupTable,
   };
 }
 
@@ -132,7 +179,16 @@ async function main() {
         console.log(`${spec.name}  이미 있음 ${entry.vault}`);
         continue;
       }
-      // 만들다 끊긴 금고. 남은 SOL을 돌려받고 키를 옆으로 치운 뒤 새 키로 다시 만든다.
+      const finished = await finishFromChain(spec.name, admin);
+      if (finished) {
+        console.log(`${spec.name}  끊긴 금고 ${finished.vault.toBase58()}를 이어서 마침`);
+        recorded.set(spec.name, entryOf(spec.name, finished));
+        deployment.baskets = specs.map((item) => recorded.get(item.name)).filter((entry): entry is DeployedBasket => Boolean(entry));
+        writeFileSync(DEPLOYMENT_PATH, `${JSON.stringify(deployment, null, 2)}\n`);
+        await returnLeft(admin, funder, spec.name);
+        continue;
+      }
+      // 배분 전에 끊긴 금고. 남은 SOL을 돌려받고 키를 옆으로 치운 뒤 새 키로 다시 만든다.
       const left = await connection.getBalance(admin.publicKey, "confirmed");
       if (left > 5000) await transfer(admin, funder.publicKey, left - 5000);
       const aside = keyPath(spec.name).replace(/\.json$/, `.abandoned-${Date.now()}.json`);
@@ -157,11 +213,7 @@ async function main() {
     recorded.set(spec.name, entryOf(spec.name, report));
     deployment.baskets = specs.map((item) => recorded.get(item.name)).filter((entry): entry is DeployedBasket => Boolean(entry));
     writeFileSync(DEPLOYMENT_PATH, `${JSON.stringify(deployment, null, 2)}\n`);
-    const left = await connection.getBalance(admin.publicKey, "confirmed");
-    if (left > KEEP_LAMPORTS) {
-      await transfer(admin, funder.publicKey, left - KEEP_LAMPORTS - 5000);
-      console.log(`${spec.name}  남은 ${sol(left - KEEP_LAMPORTS - 5000)} SOL을 배포 지갑으로 돌려보냄`);
-    }
+    await returnLeft(admin, funder, spec.name);
   }
 
   const endBalance = await connection.getBalance(funder.publicKey, "confirmed");

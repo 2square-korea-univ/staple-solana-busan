@@ -455,9 +455,20 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 export async function createLookupTable(provider: AnchorProvider, addresses: PublicKey[]): Promise<AddressLookupTableAccount> {
   const connection = provider.connection;
   const authority = provider.wallet.publicKey;
-  const recentSlot = await connection.getSlot("finalized");
-  const [create, address] = AddressLookupTableProgram.createLookupTable({ authority, payer: authority, recentSlot });
-  await provider.sendAndConfirm(new Transaction().add(create));
+  // 표 주소는 최근 슬롯에서 나온다. 공개 RPC는 노드 여러 대가 나눠 받으므로, 슬롯을 알려 준 노드보다 뒤처진
+  // 노드가 트랜잭션을 받으면 "is not a recent slot"으로 거절한다. 새 슬롯으로 몇 번 다시 만든다.
+  let address: PublicKey | null = null;
+  for (let attempt = 1; address === null; attempt += 1) {
+    const recentSlot = await connection.getSlot("finalized");
+    const [create, candidate] = AddressLookupTableProgram.createLookupTable({ authority, payer: authority, recentSlot });
+    try {
+      await provider.sendAndConfirm(new Transaction().add(create));
+      address = candidate;
+    } catch (error) {
+      if (attempt >= 5 || !String(error).includes("is not a recent slot")) throw error;
+      await sleep(2_000);
+    }
+  }
   // 주소 30개가 넘으면 한 트랜잭션(1232바이트)에 다 넣을 수 없어 20개씩 늘린다.
   for (let start = 0; start < addresses.length; start += 20) {
     const extend = AddressLookupTableProgram.extendLookupTable({

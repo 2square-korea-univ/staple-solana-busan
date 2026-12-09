@@ -35,5 +35,75 @@
       "label": "시드 예치 60 BPLR",
       "signature": "5YS9WrPg8ULX7oCUpVnfKgAtY3zttaqcD4B6XNh8fWggYeHUaLWJMsYun2unDWssnREKoBHaa3wFFy7D8EMHGifC"
     }
+  ],
+  "baskets": [
+    {
+      "name": "staple-usd",
+      "admin": "4TWktsi3qgA8LK8mZ3yoSk6jwx9TLVHqVjZVtgcvdeSP",
+      "vault": "367gBfdXP1HFL5d9vhMrofZjjFmJvAgbjzyjZMpQ8VJw",
+      "assets": [
+        {
+          "symbol": "mUSDC",
+          "mint": "8PtWznJbK8C9WsoW55BhpC3Sm7BXujox83F2SgZytYuF",
+          "tokenProgram": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+          "faucet": true
+        },
+        {
+          "symbol": "mUSDT",
+          "mint": "4rNmDVNveeFAbpdmVraQWyb7u8x6VmQ2TCWC3KEYRt5A",
+          "tokenProgram": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+          "faucet": true
+        },
+        {
+          "symbol": "mPYUSD",
+          "mint": "3jsbAx6v2xqkQHtKfcz6nray2oCQQACnRiStpfGT14om",
+          "tokenProgram": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+          "faucet": true
+        },
+        {
+          "symbol": "mUSDY",
+          "mint": "H9mprQ3cXTxht7dHZ86VvCp9v4Hv9ozqzbjibiP6hmp1",
+          "tokenProgram": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+          "faucet": true
+        }
+      ],
+      "lookupTable": "7nWHc4bpzJr5DxW4oLpsAS8WCzgJAuFpgonhDnXNN9NM",
+      "maxPriceAgeSecs": 7776000,
+      "createdAt": "2026-12-09T06:04:28.069Z"
+    },
+    {
+      "name": "staple-sol",
+      "admin": "ANRbABfQR83ymbRHw5pF6SgD2uThKgTwtEN1Pe7imLZ5",
+      "vault": "bC84BUyU5aKsYEmWoaGtViKNDsXsFtum1tWuBp8L5oh",
+      "assets": [
+        {
+          "symbol": "wSOL",
+          "mint": "So11111111111111111111111111111111111111112",
+          "tokenProgram": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+          "faucet": false
+        },
+        {
+          "symbol": "mJitoSOL",
+          "mint": "5BCAxQKDuSRgKxRwGr8SRHspUWHftrK8Kc7QP1eDAUMs",
+          "tokenProgram": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+          "faucet": true
+        },
+        {
+          "symbol": "mMSOL",
+          "mint": "F2f54ELr1YVdnAGJ8FudBB9apBrw4DWFxEJ6FzNZN4UH",
+          "tokenProgram": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+          "faucet": true
+        },
+        {
+          "symbol": "mINF",
+          "mint": "BeQdaNW8dnVN3EeGQnjJtS2zVzCavqTDk2XgSpQ2jjFD",
+          "tokenProgram": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+          "faucet": true
+        }
+      ],
+      "lookupTable": null,
+      "maxPriceAgeSecs": 7776000,
+      "createdAt": "2026-12-09T06:04:49.696Z"
+    }
   ]
 }
