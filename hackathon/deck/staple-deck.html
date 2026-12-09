@@ -15,7 +15,7 @@
     <!-- 01 cover -->
     <section class="slide cover" data-slot="cover">
       <div class="bg">
-        <img class="cover-shot" src="img/app-public-devnet.webp" width="1780" height="1125" alt="STAPLE 공개 앱 첫 화면. 공개 시험 네트워크에 연결, 시작 안내 3단계, 시연 금고 NAV 1,650 USD, 예치 카드" />
+        <img class="cover-shot" src="img/app-public-usd.webp" width="1424" height="900" alt="STAPLE 공개 앱 첫 화면. 공개 시험 네트워크에 연결, staple-usd와 staple-sol, 시연 금고를 고르는 탭, staple-usd NAV 2,010 USD, 예치 카드" />
         <div class="cover-scrim"></div>
       </div>
       <div class="deck-brand"><span class="mark"></span><span class="wm">staple</span></div>
@@ -234,12 +234,12 @@
           </div>
         </div>
         <div class="spacer"></div>
-        <p class="tail">로컬에서 모의 토큰과 모의 랜딩처로 구현</p>
+        <p class="tail">공개 시험 네트워크에 배포, 랜딩처는 모의 프로그램</p>
       </div>
     </section>
 
-    <!-- 08 baskets status: kpi-3 -->
-    <section class="slide" data-slot="kpi-3">
+    <!-- 08 baskets on devnet: data-split -->
+    <section class="slide" data-slot="data-split">
       <div class="glow-r" style="right:-300px; bottom:-340px; width:900px; height:900px"></div>
       <div class="deck-brand"><span class="mark"></span><span class="wm">staple</span></div>
       <div class="deck-meta">부산 블록체인 해커톤 2026</div>
@@ -247,17 +247,25 @@
       <div class="deck-page"><b>08</b> / 16</div>
       <div class="frame">
         <div class="spacer"></div>
-        <span class="eyebrow ko">바스켓 브랜치 검증</span>
+        <span class="eyebrow ko">바스켓 배포와 검증</span>
         <div class="gap-s"></div>
-        <h2 class="action-title s">staple-sol까지 두 바스켓 모두 로컬 테스트 통과.</h2>
-        <div class="gap-l"></div>
-        <div class="stat-row">
-          <div class="stat"><span class="k">staple-sol 자산</span><span class="v">4<small>종</small></span><span class="c">SOL과 JitoSOL, mSOL, INF를 담는 금고</span></div>
-          <div class="stat"><span class="k">테스트 통과</span><span class="v">97</span><span class="c">통합 테스트 81개와 단위 테스트 16개</span></div>
-          <div class="stat"><span class="k">결함 주입 검출</span><span class="v">48<small>/48</small></span><span class="c">바스켓 결함 28개를 더한 48회 모두 테스트 실패</span></div>
+        <h2 class="action-title s one-line">공개 앱에서 써 볼 수 있는 바스켓 2종.</h2>
+        <div class="gap-m"></div>
+        <div class="data-split basket-split">
+          <div class="stats">
+            <div class="pair">
+              <div class="stat"><span class="k">staple-sol 자산</span><span class="v">4<small>종</small></span><span class="c">SOL과 JitoSOL, mSOL, INF를 담는 금고</span></div>
+              <div class="stat"><span class="k">테스트 통과</span><span class="v">97</span><span class="c">통합 81개와 단위 16개</span></div>
+            </div>
+            <div class="stat"><span class="k">결함 주입 검출</span><span class="v">48<small>/48</small></span><span class="c">바스켓 결함 28개를 더한 48회 모두 테스트 실패</span></div>
+          </div>
+          <figure class="shot venue-shot">
+            <img src="img/app-usd-venues.webp" width="850" height="430" alt="공개 앱 staple-usd의 랜딩처 배분. 랜딩처에 나간 가치 1,283.89 USD, 버퍼 726.11 USD 비중 36.1% 자산마다 20% 이상, Kamino형 650.00 USD 비중 32.3% 상한 40%" />
+            <p>공개 앱의 staple-usd 랜딩처 배분 화면</p>
+          </figure>
         </div>
         <div class="spacer"></div>
-        <p class="tail">공개 시험 네트워크와 공개 앱에는 아직 없음</p>
+        <p class="tail">통합 81개에 기존 금고 테스트 49개 포함</p>
       </div>
     </section>
 
@@ -364,7 +372,7 @@
         <div class="gap-s"></div>
         <h2 class="action-title s">가격 없이 지분 비율대로 주는 STAPLE 상환.</h2>
         <div class="gap-s"></div>
-        <p class="subhead">공개 시제품에 아직 없는 것은 수익원과 외부 가격 공급<br />비중 재조정, 수수료, 외부 감사도 아직 없음</p>
+        <p class="subhead">공개 시제품에 없는 것은 실제 랜딩처와 외부 가격 공급<br />비중 재조정, 수수료, 외부 감사도 아직 없음</p>
         <div class="gap-m"></div>
         <table class="cmp">
           <thead>
@@ -392,7 +400,7 @@
       <div class="deck-page"><b>13</b> / 16</div>
       <div class="frame">
         <div class="spacer"></div>
-        <span class="eyebrow ko">main 코드 검증</span>
+        <span class="eyebrow ko">기존 금고 검증</span>
         <div class="gap-s"></div>
         <h2 class="action-title">일부러 넣은 결함 20개를 테스트로 모두 검출.</h2>
         <div class="gap-l"></div>
@@ -419,8 +427,8 @@
         <h2 class="action-title s">메인넷 배포는 외부 감사 후 2027년 상반기 목표.</h2>
         <div class="gap-l"></div>
         <div class="timeline">
-          <div class="tstep"><span class="dot"></span><span class="tm">지금</span><span class="lb">공개 시험 네트워크</span><span class="sb">프로그램과 시연 금고 배포, 누구나 웹 앱으로 사용</span></div>
-          <div class="tstep"><span class="dot"></span><span class="tm">다음</span><span class="lb">바스켓 2종</span><span class="sb">실제 랜딩처를 붙여 공개 시험 네트워크에 배포</span></div>
+          <div class="tstep"><span class="dot"></span><span class="tm">지금</span><span class="lb">공개 시험 네트워크</span><span class="sb">시연 금고와 바스켓 2종 배포, 누구나 웹 앱으로 사용</span></div>
+          <div class="tstep"><span class="dot"></span><span class="tm">다음</span><span class="lb">실제 랜딩처 연결</span><span class="sb">Kamino, Save, marginfi에 붙여 모의 랜딩처 교체</span></div>
           <div class="tstep"><span class="dot"></span><span class="tm">그다음</span><span class="lb">외부 가격 서비스</span><span class="sb">Pyth 가격 연동, 수수료와 자산별 분리 상환 추가</span></div>
           <div class="tstep"><span class="dot"></span><span class="tm">그 뒤</span><span class="lb">외부 감사</span><span class="sb">다중 서명과 비중 재조정 추가 후 감사</span></div>
           <div class="tstep"><span class="dot"></span><span class="tm">2027년 상반기</span><span class="lb">메인넷</span><span class="sb">업그레이드 권한 다중 서명과 잠금, 자산 확장 제한</span></div>

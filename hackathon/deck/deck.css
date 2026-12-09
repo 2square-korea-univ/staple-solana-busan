@@ -135,6 +135,15 @@ code { font-family: var(--mono); font-size: .9em; }
 .bars .mark-row .val { color: var(--ink); }
 .bars-note { margin-top: 20px; font-size: 23px; line-height: 1.5; color: var(--body); }
 
+/* 8. 바스켓: 왼쪽 큰 숫자 3개, 오른쪽 공개 앱 사진. 폭은 위와 같은 이유로 고정 (1640 = 640 + 72 + 928) */
+.basket-split .stats { gap: 36px; }
+/* 큰 숫자 셋을 2 + 1로 놓아 높이를 줄인다. 칸 폭 고정 (640 = 300 + 40 + 300) */
+.basket-split .pair { display: flex; gap: 40px; }
+.basket-split .pair .stat { flex: none; width: 300px; }
+.venue-shot { flex: none; width: 928px; }
+.venue-shot img { width: 100%; border-radius: 16px; border: 1px solid var(--line); }
+.venue-shot p { margin-top: 14px; font-size: 23px; color: var(--mute); }
+
 /* 10. 비교: 표 (13-슬롯 어휘에 표가 없어 hairline 표로 대신함) */
 .cmp { width: 100%; border-collapse: collapse; }
 .cmp th, .cmp td { padding: 16px 24px 16px 0; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; font-size: 23px; line-height: 1.4; color: var(--body); }
