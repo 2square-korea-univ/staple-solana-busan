@@ -42,6 +42,26 @@ const PROGRAM_ERRORS: Record<string, [string, string]> = {
   SlotAccountMismatch: ["계정 불일치", "보낸 계정이 등록된 슬롯과 다르다. 앱의 버그다."],
   InvalidMinAmounts: ["하한 목록 오류", "자산별 최소 수량 목록의 길이가 슬롯 수와 다르다. 앱의 버그다."],
   MathOverflow: ["계산 범위 초과", "수량이 너무 커서 계산할 수 없다."],
+  InsufficientBuffer: [
+    "버퍼 부족",
+    "금고 버퍼에 이 상환 몫이 없다. 랜딩처에서 빼는 상환(redeem_with_venues)으로 보내야 한다. 앱이 계획을 잘못 세운 경우다.",
+  ],
+  InsufficientLiquidity: [
+    "지금은 이만큼 상환할 수 없다",
+    "버퍼와 랜딩처 출금, 영수증 토큰을 모두 써도 몫이 모자란다. 몫형 랜딩처는 영수증을 넘길 수 없다. 상환 수량을 줄이거나 대출이 갚아질 때까지 기다린다.",
+  ],
+  VenueRateFell: [
+    "랜딩처 교환비 하락",
+    "랜딩처 교환비가 지금까지 본 최고값보다 낮다. 관리자가 손실을 반영(recognize_venue_loss)할 때까지 예치와 랜딩처 leg가 멈춘다. 버퍼만 쓰는 상환은 된다.",
+  ],
+  PositionImpaired: ["손상 표시된 포지션", "관리자가 이 랜딩처 포지션을 손상 표시했다. 그동안 예치가 멈춘다."],
+  InvalidVenueStates: ["랜딩처 계정 목록 오류", "포지션마다 랜딩처 상태 계정을 하나씩 넘겨야 한다. 앱의 버그다."],
+  VenueAccountMismatch: ["랜딩처 계정 불일치", "넘긴 랜딩처 계정이 등록된 포지션과 다르다. 앱의 버그다."],
+  PositionNotRegistered: ["등록되지 않은 포지션", "leg가 가리키는 영수증 계정이 이 금고의 포지션이 아니다. 앱의 버그다."],
+  VenueCapExceeded: ["랜딩처 비중 상한 초과", "이 배분을 받으면 랜딩처에 둔 가치가 NAV 대비 상한을 넘는다."],
+  BufferBelowTarget: ["버퍼 목표 미달", "이 배분 뒤 금고에 남는 버퍼가 목표 비율보다 적다."],
+  StaleRate: ["교환비가 오래됨", "랜딩처 교환비가 유효 시간을 넘겼다. 동기화한 뒤 다시 보낸다."],
+  RedeemInvariantBroken: ["상환 검사 실패", "남은 보유자의 지분 1개당 보유량이 줄어드는 상환이라 프로그램이 거절했다."],
   FaucetNotMintAuthority: [
     "faucet을 열 수 없는 자산",
     "이 자산의 발행 권한이 faucet PDA가 아니다. 발행자가 따로 있는 실제 자산에는 faucet을 열 수 없다.",

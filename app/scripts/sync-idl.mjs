@@ -7,10 +7,12 @@ import { fileURLToPath } from "node:url";
 
 const appDir = join(dirname(fileURLToPath(import.meta.url)), "..");
 const rootDir = join(appDir, "..");
-const pairs = [
-  [join(rootDir, "target/idl/staple_vault.json"), join(appDir, "src/idl/staple_vault.json")],
-  [join(rootDir, "target/types/staple_vault.ts"), join(appDir, "src/idl/staple_vault.ts")],
-];
+// 바스켓 데모가 쓰는 로컬 모의 랜딩처 두 개(cToken형, 몫형)도 함께 옮긴다.
+const programs = ["staple_vault", "mock_ctoken_lending", "mock_share_lending"];
+const pairs = programs.flatMap((name) => [
+  [join(rootDir, `target/idl/${name}.json`), join(appDir, `src/idl/${name}.json`)],
+  [join(rootDir, `target/types/${name}.ts`), join(appDir, `src/idl/${name}.ts`)],
+]);
 
 for (const [from] of pairs) {
   if (!existsSync(from)) {

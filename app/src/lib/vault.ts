@@ -7,6 +7,7 @@ import {
   ExtensionType,
   LENGTH_SIZE,
   MINT_SIZE,
+  NATIVE_MINT,
   TOKEN_2022_PROGRAM_ID,
   TOKEN_PROGRAM_ID,
   TYPE_SIZE,
@@ -16,6 +17,7 @@ import {
   createInitializeMintInstruction,
   createMintToInstruction,
   createSetAuthorityInstruction,
+  createSyncNativeInstruction,
   getAssociatedTokenAddressSync,
   getMintLen,
   getTokenMetadata,
@@ -39,10 +41,13 @@ import idlJson from "../idl/staple_vault.json";
 import type { StapleVault } from "../idl/staple_vault";
 import {
   PRICE_DECIMALS,
-  Slot,
-  VaultState,
+  type Position,
+  type Slot,
+  type VaultState,
+  type Venue,
   faucetClaimPda,
   faucetPda,
+  nameOf,
   parseUnits,
   reservePda,
   vaultPda,
@@ -89,8 +94,8 @@ export function makeProgram(connection: Connection, wallet: SignerWallet, progra
   return new Program<StapleVault>(idl as StapleVault, provider);
 }
 
-const big = (value: BN | number | bigint) => (typeof value === "bigint" ? value : BigInt(value.toString()));
-const bn = (value: bigint | number) => new BN(value.toString());
+export const big = (value: BN | number | bigint) => (typeof value === "bigint" ? value : BigInt(value.toString()));
+export const bn = (value: bigint | number) => new BN(value.toString());
 
 // ------------------------------------------------------------------ 읽기
 
@@ -123,15 +128,52 @@ export async function fetchVault(program: StapleProgram, admin: PublicKey): Prom
         isRwa: slot.isRwa,
       }),
     ),
+    name: nameOf(raw.name),
+    numeraire: "sol" in raw.numeraire ? "sol" : "usd",
+    allocator: raw.allocator,
+    bufferBps: raw.bufferBps,
+    maxRateAprBps: raw.maxRateAprBps,
+    venues: raw.venues.map(
+      (venue): Venue => ({
+        kind: "mockShares" in venue.kind ? "shares" : "ctoken",
+        program: venue.program,
+        maxWeightBps: venue.maxWeightBps,
+        depositsEnabled: venue.depositsEnabled,
+        label: nameOf(venue.label),
+      }),
+    ),
+    positions: raw.positions.map(
+      (position): Position => ({
+        assetIndex: position.assetIndex,
+        venueIndex: position.venueIndex,
+        venueState: position.venueState,
+        receipt: position.receipt,
+        staging: position.staging,
+        units: big(position.units),
+        rate: big(position.rate),
+        rateUpdatedAt: Number(position.rateUpdatedAt.toString()),
+        available: big(position.available),
+        impaired: position.impaired,
+        peakRate: big(position.peakRate),
+      }),
+    ),
   };
 }
 
+/** 예치·상환이 포지션 순서대로 넘기는 랜딩처 상태 계정(읽기 전용). 포지션이 없으면 빈 목록. */
+export function venueStateMetas(vault: VaultState): AccountMeta[] {
+  return vault.positions.map((position) => ({ pubkey: position.venueState, isSigner: false, isWritable: false }));
+}
+
+/** `nav` 명령의 결과. 이름은 USD지만 값의 단위는 금고 단위 자산(staple-sol은 SOL)이다. */
 export type NavView = {
   navUsd: bigint;
   totalShares: bigint;
   sharePriceUsd: bigint;
   stale: boolean;
   timestamp: number;
+  /** NAV 가운데 랜딩처에 나가 있는 가치. */
+  deployedUsd: bigint;
 };
 
 /**
@@ -160,7 +202,7 @@ export async function simulateNav(program: StapleProgram, vault: VaultState): Pr
   const data = result.value.returnData?.data?.[0];
   if (!data) throw new Error("nav 시뮬레이션이 값을 돌려주지 않았다");
   const bytes = Buffer.from(data, "base64");
-  let decoded: { navUsd: BN; totalShares: BN; sharePriceUsd: BN; stale: boolean; timestamp: BN };
+  let decoded: { navUsd: BN; totalShares: BN; sharePriceUsd: BN; stale: boolean; timestamp: BN; deployedUsd: BN };
   try {
     decoded = program.coder.types.decode("navView", bytes);
   } catch {
@@ -172,6 +214,7 @@ export async function simulateNav(program: StapleProgram, vault: VaultState): Pr
     sharePriceUsd: big(decoded.sharePriceUsd),
     stale: decoded.stale,
     timestamp: Number(decoded.timestamp.toString()),
+    deployedUsd: big(decoded.deployedUsd),
   };
 }
 
@@ -483,6 +526,11 @@ export async function initializeVault(
 
 // ------------------------------------------------------------------ 사용자 명령
 
+/**
+ * 예치. 포지션이 있는 금고(바스켓)는 포지션 순서대로 랜딩처 상태 계정을 붙인다. 예치 명령이 그
+ * 자리에서 교환비를 읽어 NAV를 잰다.
+ * wSOL은 지갑의 SOL을 같은 트랜잭션 앞에서 감싼다(wSOL 계정에 이미 있는 양을 빼고 모자란 만큼).
+ */
 export async function deposit(
   program: StapleProgram,
   vault: VaultState,
@@ -492,6 +540,19 @@ export async function deposit(
 ): Promise<string> {
   const user = program.provider.publicKey!;
   const userShare = getAssociatedTokenAddressSync(vault.shareMint, user, true, TOKEN_PROGRAM_ID);
+  const userAsset = getAssociatedTokenAddressSync(asset.mint, user, true, asset.programId);
+  const wrap: TransactionInstruction[] = [];
+  if (asset.mint.equals(NATIVE_MINT)) {
+    const info = await program.provider.connection.getAccountInfo(userAsset, "confirmed");
+    const held = info ? unpackAccount(userAsset, info, TOKEN_PROGRAM_ID).amount : 0n;
+    wrap.push(createAssociatedTokenAccountIdempotentInstruction(user, userAsset, user, NATIVE_MINT, TOKEN_PROGRAM_ID));
+    if (amount > held) {
+      wrap.push(
+        SystemProgram.transfer({ fromPubkey: user, toPubkey: userAsset, lamports: amount - held }),
+        createSyncNativeInstruction(userAsset, TOKEN_PROGRAM_ID),
+      );
+    }
+  }
   return program.methods
     .deposit(bn(amount), bn(minSharesOut))
     .accountsPartial({
@@ -499,21 +560,24 @@ export async function deposit(
       vault: vault.address,
       assetMint: asset.mint,
       reserve: reservePda(program.programId, vault.address, asset.mint),
-      userAsset: getAssociatedTokenAddressSync(asset.mint, user, true, asset.programId),
+      userAsset,
       shareMint: vault.shareMint,
       userShare,
       assetTokenProgram: asset.programId,
       shareTokenProgram: TOKEN_PROGRAM_ID,
     })
     .preInstructions([
+      ...wrap,
       createAssociatedTokenAccountIdempotentInstruction(user, userShare, user, vault.shareMint, TOKEN_PROGRAM_ID),
     ])
+    .remainingAccounts(venueStateMetas(vault))
     .rpc();
 }
 
 /**
- * 상환. remaining accounts는 슬롯 순서대로 [mint, 보관 계정, 받는 계정].
+ * 버퍼만 쓰는 상환(포지션이 없는 금고). remaining accounts는 슬롯 순서대로 [mint, 보관 계정, 받는 계정].
  * 받는 계정(지갑의 ATA)이 없는 자산은 같은 트랜잭션 앞에서 만든다.
+ * 포지션이 있는 금고는 계정이 많아 baskets.ts의 `redeemBasket`(v0 트랜잭션)으로 보낸다.
  */
 export async function redeem(
   program: StapleProgram,

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Connection, PublicKey } from "@solana/web3.js";
 import { DEFAULT_VAULT_ADMIN, PROGRAM_ID } from "../lib/config";
+import { fetchVenueBooks, type VenueBook } from "../lib/baskets";
 import { explainError, type Explained } from "../lib/errors";
 import type { VaultState } from "../lib/staple";
 import {
@@ -51,6 +52,24 @@ export function useVaultAdmin(): [PublicKey | null, (admin: PublicKey | null) =>
   return [admin, setAdmin];
 }
 
+export type KnownVault = { admin: string; name: string };
+
+/** 이 브라우저가 연 금고(관리자 주소와 이름). 금고 고르기 줄에 나온다. 바스켓이 앞에 온다. */
+export function useKnownVaults(): [KnownVault[], (admin: PublicKey, name: string) => void] {
+  const [known, setKnown] = useState<KnownVault[]>(() => readJson<KnownVault[]>("knownVaults", []));
+  const remember = useCallback((admin: PublicKey, name: string) => {
+    setKnown((list) => {
+      const key = admin.toBase58();
+      if (list.some((entry) => entry.admin === key && entry.name === name)) return list;
+      const order = (entry: KnownVault) => ["staple-usd", "staple-sol"].indexOf(entry.name) >>> 0;
+      const next = [...list.filter((entry) => entry.admin !== key), { admin: key, name }].sort((a, b) => order(a) - order(b));
+      writeJson("knownVaults", next);
+      return next;
+    });
+  }, []);
+  return [known, remember];
+}
+
 export type ChainStatus = "checking" | "down" | "no-program" | "ok";
 
 /** RPC가 살아 있는지, 프로그램이 배포돼 있는지. */
@@ -81,9 +100,11 @@ export type VaultView = {
   vault: VaultState;
   mints: MintInfo[];
   nav: NavView | null;
+  /** 포지션 순서대로 랜딩처 장부. 포지션이 없으면 빈 목록, 읽지 못했으면 null. */
+  books: VenueBook[] | null;
 };
 
-/** 금고 계정, 자산 mint 정보, 온체인 nav 시뮬레이션. 없으면 data가 null. */
+/** 금고 계정, 자산 mint 정보, 온체인 nav 시뮬레이션, 랜딩처 장부. 금고가 없으면 data가 null. */
 export function useVault(program: StapleProgram, admin: PublicKey | null, enabled: boolean) {
   const [state, setState] = useState<Load<VaultView | null>>({ status: "loading" });
   const [tick, setTick] = useState(0);
@@ -115,7 +136,13 @@ export function useVault(program: StapleProgram, admin: PublicKey | null, enable
         } catch {
           nav = null;
         }
-        if (alive) setState({ status: "ready", data: { vault, mints, nav } });
+        let books: VenueBook[] | null = null;
+        try {
+          books = await fetchVenueBooks(program.provider.connection, vault);
+        } catch {
+          books = null;
+        }
+        if (alive) setState({ status: "ready", data: { vault, mints, nav, books } });
       } catch (error) {
         if (alive) setState({ status: "error", error: explainError(error) });
       }

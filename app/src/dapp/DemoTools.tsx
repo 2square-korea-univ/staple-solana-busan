@@ -116,7 +116,7 @@ export function DemoTools({
         >
           {busy === CLAIM && <Spinner />}
           {claimable.length > 0 ? CLAIM : anyOpen ? "모의 토큰 받음" : CLAIM}
-          {claimable.length > 0 && <span className="muted"> {grantText}</span>}
+          {claimable.length > 0 && <span className="muted"> {claimable.length > 2 ? `${claimable.length}종` : grantText}</span>}
         </button>
       </div>
       {anyOpen && !inline && <p className="demo-tools__note">faucet은 지갑마다 한 번이다.</p>}

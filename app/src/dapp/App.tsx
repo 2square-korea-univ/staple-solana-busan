@@ -1,9 +1,11 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import type { PublicKey } from "@solana/web3.js";
 import { useAnchorWallet, useConnection, useWallet } from "@solana/wallet-adapter-react";
 import { CLUSTER, IS_LOCAL, LANDING_URL, PROGRAM_ID, RPC_URL } from "../lib/config";
 import { makeProgram, readOnlyWallet } from "../lib/vault";
-import { Actions, useActionTab } from "./Actions";
+import { Actions, receiptInfos, useActionTab } from "./Actions";
 import { Activity } from "./Activity";
+import { BasketSetup, VaultSwitcher, useBasketCreator } from "./Baskets";
 import { DemoTools } from "./DemoTools";
 import type { DemoWalletAdapter } from "./demoWallet";
 import { Guide, type Step } from "./Guide";
@@ -14,6 +16,7 @@ import {
   useChainStatus,
   useFaucets,
   useHoldings,
+  useKnownVaults,
   useNow,
   useVault,
   useVaultAdmin,
@@ -21,6 +24,7 @@ import {
 import { Setup } from "./Setup";
 import { labelFor } from "./labels";
 import { VaultDetails, VaultSummary } from "./VaultOverview";
+import { VenueCard } from "./Venues";
 import { WalletMenu } from "./WalletMenu";
 
 const host = (() => {
@@ -57,7 +61,24 @@ export function App({ demo }: { demo: DemoWalletAdapter }) {
   );
 
   const view = vaultQuery.state.status === "ready" ? vaultQuery.state.data : null;
-  const holdings = useHoldings(connection, publicKey, view?.mints ?? [], view?.vault.shareMint ?? null, refreshKey);
+  const [known, rememberVault] = useKnownVaults();
+  useEffect(() => {
+    if (view) rememberVault(view.vault.admin, view.vault.name);
+  }, [view, rememberVault]);
+  const creator = useBasketCreator(run, (usd: PublicKey, sol: PublicKey) => {
+    rememberVault(sol, "staple-sol");
+    rememberVault(usd, "staple-usd");
+    setAdmin(usd);
+  });
+  // 지갑 잔액은 자산 mint 순서대로, 그 뒤에 in-kind로 받을 수 있는 cToken mint를 붙여 읽는다.
+  const receipts = view ? receiptInfos(view) : [];
+  const holdings = useHoldings(
+    connection,
+    publicKey,
+    [...(view?.mints ?? []), ...receipts.map((entry) => entry.info)],
+    view?.vault.shareMint ?? null,
+    refreshKey,
+  );
   const faucets = useFaucets(program, view?.vault.address ?? null, view?.mints ?? [], publicKey, refreshKey);
   const [tab, chooseTab] = useActionTab();
 
@@ -142,21 +163,34 @@ export function App({ demo }: { demo: DemoWalletAdapter }) {
           </section>
         )}
 
+        {chain === "ok" && known.length > 0 && (
+          <VaultSwitcher known={known} current={admin} onPick={setAdmin} creator={creator} busy={actions.busy} />
+        )}
+
         {chain === "ok" && vaultQuery.state.status === "ready" && !view && (
-          <Setup program={program} run={run} busy={actions.busy} onOpen={setAdmin} missingAdmin={admin} />
+          <Setup
+            program={program}
+            run={run}
+            busy={actions.busy}
+            onOpen={setAdmin}
+            missingAdmin={admin}
+            baskets={<BasketSetup creator={creator} busy={actions.busy} />}
+          />
         )}
 
         {view && (
           <Guide
             current={step}
             symbols={view.mints.map((info, index) => labelFor(info, index))}
+            share={view.vault.name}
+            lent={view.vault.positions.length > 0}
             faucet={tools(true)}
             onTab={chooseTab}
           />
         )}
 
         {view && (
-          <div className="workspace">
+          <div className={view.vault.venues.length > 0 ? "workspace workspace--tall" : "workspace"}>
             <div className="workspace__summary">
               <VaultSummary view={view} />
             </div>
@@ -172,10 +206,14 @@ export function App({ demo }: { demo: DemoWalletAdapter }) {
                 run={run}
                 busy={actions.busy}
               />
-              <Holdings view={view} holdings={holdings} />
+              <Holdings view={view} holdings={holdings} receipts={receipts} />
             </aside>
             <div className="workspace__details">
-              <VaultDetails view={view} now={now} />
+              <VaultDetails
+                view={view}
+                now={now}
+                venues={view.vault.venues.length > 0 ? <VenueCard view={view} run={run} busy={actions.busy} /> : null}
+              />
             </div>
           </div>
         )}

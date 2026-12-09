@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import { useConnection, useWallet } from "@solana/wallet-adapter-react";
 import { LAMPORTS_PER_SOL, PublicKey } from "@solana/web3.js";
 import { TOKEN_2022_PROGRAM_ID } from "@solana/spl-token";
@@ -23,12 +23,15 @@ export function Setup({
   busy,
   onOpen,
   missingAdmin,
+  baskets,
 }: {
   program: StapleProgram;
   run: Run;
   busy: string | null;
   onOpen: (admin: PublicKey) => void;
   missingAdmin: PublicKey | null;
+  /** 옆 칸 위에 두는 바스켓 데모 카드(로컬). */
+  baskets?: ReactNode;
 }) {
   const { connection } = useConnection();
   const { publicKey, select } = useWallet();
@@ -187,6 +190,8 @@ export function Setup({
         <Outcome entry={result} />
       </div>
 
+      <div className="setup__side">
+      {baskets}
       <form className="setup__open" onSubmit={open} noValidate>
         <h2>다른 금고 열기</h2>
         <p className="hint">금고 주소는 관리자 주소에서 나온다. 관리자 주소를 넣는다.</p>
@@ -211,6 +216,7 @@ export function Setup({
           {adminError}
         </p>
       </form>
+      </div>
     </section>
   );
 }

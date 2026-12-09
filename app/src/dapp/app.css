@@ -7,6 +7,7 @@
 /* Hallmark · pre-emit critique: P4 H5 E4 S3 R4 V4 · weakest: S, a grey-and-blue money app is a known look; the user asked for exactly that, so the specificity sits in the vault's own figures: NAV, the STAPLE price and each slot's weight drawn against its cap */
 /* Hallmark · answered 67: every hit is the token ticker STAPLE or an asset symbol inside a Hangul label; Hangul has no case, nothing sets text-transform or tracking · dismissed 70: the success lines print the measured result of a confirmed transaction · dismissed F4: Setup renders one of the two filled buttons, never both; .btn--soft is a pale tonal step marker, not a second filled primary · dismissed F7: the pill radius sits on data marks (the mix bar, the weight track) and the live status chip; one card recipe on every box is the Toss-like ask, the hierarchy comes from the figure sizes inside */
 /* Hallmark · dropped the slot table for a list of slot rows · the same cells (amount and cap, price and age, value, weight against cap) read on a 390px phone without a sideways scroll; dropped .figure-block notes and the form leads into ⓘ tooltips, words unchanged */
+/* Hallmark · usd/sol baskets sweep, 2026-12-09 · added: the vault switcher, the venue card (buffer and venues drawn against their floor and caps), receive routes and the withdraw and in-kind callouts, all on plan B's tokens and components · answered 26a: the seg ring draws on the span through .seg__option input:focus-visible + span, the linter reads the label · left as plan B set them, reported to its owner: 40 (the filled amount field, paper-2 on white, gains a focus ring), 39b (the 64px amount field and 56px primary), F19 (weights 400 to 700) · fixed 34: the setup card's asset table scrolls inside the card under 60rem · a lending vault's side column does not stick: its redeem form with venue legs runs past a 720px screen, and a stuck column hid the submit button */
 @import url("../styles/app/tokens.css");
 @import url("../styles/app/base.css");
 
@@ -355,4 +356,51 @@ h1, h2, h3, p, li, td, th, dd, dt, label, legend { word-break: keep-all; }
 @media (prefers-reduced-motion: reduce) {
   .weight__fill, .btn, .chip, .seg__option span, .tabs__tab, .tip__bubble { transition: none; }
   .btn:active { transform: none; }
+}
+
+/* baskets (staple-usd, staple-sol): the vault switcher, the venue card, the redeem route */
+.switcher { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm) var(--space-md); }
+.switcher__list { display: flex; flex-wrap: wrap; gap: var(--space-2xs); margin: 0; padding: var(--space-2xs); list-style: none; border-radius: var(--radius-control); background: var(--color-paper-2); }
+.switcher__item { display: inline-flex; align-items: center; min-height: 40px; padding: 0 var(--space-md); border-radius: var(--radius-small); color: var(--color-muted); font-size: var(--text-md); font-weight: 600; text-decoration: none; transition: background-color var(--dur-micro) var(--ease-out), color var(--dur-micro) var(--ease-out); }
+.switcher__item:hover { color: var(--color-ink); }
+.switcher__item:active { color: var(--color-ink-2); }
+.switcher__item[aria-current="page"] { background: var(--color-surface); color: var(--color-ink); box-shadow: 0 1px 3px var(--color-scrim), 0 1px 1px var(--color-scrim); }
+.switcher__item:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 0; }
+.switcher__create { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2xs) var(--space-sm); }
+.switcher > .outcome { flex-basis: 100%; }
+.setup__side { display: grid; gap: var(--space-md); align-content: start; }
+
+.venues { display: grid; gap: var(--space-lg); }
+.venue-list { display: grid; margin: 0; padding: 0; list-style: none; }
+.venue { display: grid; gap: var(--space-sm); padding-block: var(--space-lg); border-top: var(--rule-hair) solid var(--color-rule); }
+.weight__fill--buffer { background: var(--color-series-3); }
+.weight__cap--floor { background: var(--color-ink-2); }
+.venue__table th, .venue__table td { padding-block: var(--space-xs); vertical-align: top; }
+.venue__table td { font-weight: 600; }
+.venue__sub { display: block; font-size: var(--text-xs); font-weight: 400; color: var(--color-muted); }
+.venue__note { padding: var(--space-sm) var(--space-md); border-radius: var(--radius-small); background: var(--color-warn-soft); font-size: var(--text-sm); color: var(--color-ink); }
+.venue__demo { display: flex; align-items: center; gap: var(--space-2xs); justify-self: start; }
+.tag--warn { background: var(--color-warn-soft); color: var(--color-warn); }
+.slot__facts--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.workspace--tall .workspace__side { position: static; }
+
+.field__chips { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2xs); }
+.receive__item { display: grid; gap: var(--space-3xs); }
+.route { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2xs); font-size: var(--text-xs); color: var(--color-ink-2); }
+.route .tag { min-height: 22px; font-size: 0.75rem; }
+.callout { display: grid; gap: var(--space-xs); padding: var(--space-md); border-radius: var(--radius-control); background: var(--color-accent-soft); font-size: var(--text-sm); color: var(--color-ink); }
+.callout--warn { background: var(--color-warn-soft); }
+.callout__title { font-size: var(--text-md); font-weight: 700; }
+.callout__block { display: grid; gap: var(--space-2xs); }
+
+@media (max-width: 60rem) {
+  .setup__main { grid-template-columns: minmax(0, 1fr); }
+  .setup__assets { display: block; overflow-x: auto; }
+}
+@media (max-width: 40rem) {
+  .slot__facts--3 { grid-template-columns: minmax(0, 1fr); }
+  .switcher__item { padding: 0 var(--space-sm); font-size: var(--text-sm); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .switcher__item { transition: none; }
 }
