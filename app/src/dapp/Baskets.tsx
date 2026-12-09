@@ -51,7 +51,7 @@ export function useBasketCreator(run: Run, onCreated: (usd: PublicKey, sol: Publ
 
 export type BasketCreator = ReturnType<typeof useBasketCreator>;
 
-const nameFor = (entry: KnownVault) => (entry.name === "STAPLE" ? "시연 금고" : entry.name);
+const nameFor = (entry: KnownVault) => (entry.name === "STAPLE" || entry.name === "" ? "시연 금고" : entry.name);
 
 /**
  * 금고 고르기: 이 브라우저가 아는 금고를 탭처럼 늘어놓는다. 고른 금고는 주소의 ?admin=에 남는다.

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Connection, PublicKey } from "@solana/web3.js";
-import { DEFAULT_VAULT_ADMIN, PROGRAM_ID } from "../lib/config";
+import { DEFAULT_VAULT_ADMIN, DEPLOYED_VAULTS, PROGRAM_ID } from "../lib/config";
 import { fetchVenueBooks, type VenueBook } from "../lib/baskets";
 import { explainError, type Explained } from "../lib/errors";
 import type { VaultState } from "../lib/staple";
@@ -55,14 +55,19 @@ export function useVaultAdmin(): [PublicKey | null, (admin: PublicKey | null) =>
 export type KnownVault = { admin: string; name: string };
 
 /** 이 브라우저가 연 금고(관리자 주소와 이름). 금고 고르기 줄에 나온다. 바스켓이 앞에 온다. */
+const vaultOrder = (entry: KnownVault) => ["staple-usd", "staple-sol"].indexOf(entry.name) >>> 0;
+
 export function useKnownVaults(): [KnownVault[], (admin: PublicKey, name: string) => void] {
-  const [known, setKnown] = useState<KnownVault[]>(() => readJson<KnownVault[]>("knownVaults", []));
+  const [known, setKnown] = useState<KnownVault[]>(() => {
+    const stored = readJson<KnownVault[]>("knownVaults", []);
+    const deployed = DEPLOYED_VAULTS.filter((entry) => !stored.some((other) => other.admin === entry.admin));
+    return [...stored, ...deployed].sort((a, b) => vaultOrder(a) - vaultOrder(b));
+  });
   const remember = useCallback((admin: PublicKey, name: string) => {
     setKnown((list) => {
       const key = admin.toBase58();
       if (list.some((entry) => entry.admin === key && entry.name === name)) return list;
-      const order = (entry: KnownVault) => ["staple-usd", "staple-sol"].indexOf(entry.name) >>> 0;
-      const next = [...list.filter((entry) => entry.admin !== key), { admin: key, name }].sort((a, b) => order(a) - order(b));
+      const next = [...list.filter((entry) => entry.admin !== key), { admin: key, name }].sort((a, b) => vaultOrder(a) - vaultOrder(b));
       writeJson("knownVaults", next);
       return next;
     });

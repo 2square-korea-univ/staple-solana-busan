@@ -16,7 +16,9 @@
     "e2e:ui": "tsx scripts/e2e-ui.ts",
     "devnet:deploy": "bash scripts/devnet-deploy.sh",
     "devnet:init": "tsx scripts/devnet-init.ts",
-    "devnet:smoke": "tsx scripts/devnet-smoke.ts"
+    "devnet:smoke": "tsx scripts/devnet-smoke.ts",
+    "devnet:baskets": "tsx scripts/devnet-baskets.ts",
+    "devnet:baskets-smoke": "tsx scripts/devnet-baskets-smoke.ts"
   },
   "dependencies": {
     "@anchor-lang/core": "1.2.2",

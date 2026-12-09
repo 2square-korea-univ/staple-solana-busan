@@ -1,12 +1,18 @@
 #!/usr/bin/env bash
-# STAPLE 프로그램을 devnet에 배포한다(이미 있으면 같은 주소에 업그레이드). 키 파일 내용은 출력하지 않는다.
+# STAPLE 프로그램(또는 모의 랜딩처)을 devnet에 배포한다. 이미 있으면 같은 주소에 업그레이드한다.
+# 키 파일 내용은 출력하지 않는다.
 #
-#   bash app/scripts/devnet-deploy.sh
+#   bash app/scripts/devnet-deploy.sh                                       # staple_vault
+#   STPL_PROGRAM=mock_ctoken_lending bash app/scripts/devnet-deploy.sh      # 모의 랜딩처(cToken형)
+#   STPL_PROGRAM=mock_share_lending bash app/scripts/devnet-deploy.sh       # 모의 랜딩처(몫형)
 #
 # 환경변수
+#   STPL_PROGRAM          배포할 프로그램 이름(target/deploy/<이름>.so). 기본 staple_vault
 #   STPL_DEVNET_KEYPAIR   배포 지갑. 수수료를 내고 업그레이드 권한을 갖는다.
 #                         기본 ~/.config/solana/stpl-hackathon/devnet-admin.json
-#   STPL_PROGRAM_KEYPAIR  프로그램 키. 기본 ~/.config/solana/stpl-hackathon/staple_vault-program-keypair.json
+#   STPL_PROGRAM_KEYPAIR  프로그램 키. 기본은 staple_vault이면
+#                         ~/.config/solana/stpl-hackathon/staple_vault-program-keypair.json,
+#                         모의 랜딩처면 target/deploy/<이름>-keypair.json(선언된 주소와 같은 키)
 #   STPL_RPC_URL          기본 https://api.devnet.solana.com
 #   STPL_DEPLOY_USE_RPC   1이면 쓰기 트랜잭션을 RPC로 보낸다. 기본은 리더 노드로 바로 보낸다(TPU).
 #                         공개 devnet RPC는 초당 요청 수를 제한해서 RPC로 보내면 재시도 한도에 자주 걸린다.
@@ -14,10 +20,12 @@
 # 먼저 저장소 루트에서 `anchor build`를 한다. 배포가 중간에 끊기면 같은 명령을 다시 돌린다.
 # 버퍼 키를 app/.devnet/에 남겨 두므로 이미 쓴 부분부터 이어 간다.
 #
-# 비용. programdata 계정을 프로그램 크기에 딱 맞춘다(--max-len). 예전 CLI의 기본값(2배)이면 임대료도 두 배다.
-# 버퍼 임대료는 배포 마지막 단계에서 배포 지갑으로 돌아오므로, 남는 비용은
-# programdata(45 + 크기 바이트)와 program(36 바이트) 계정의 임대료, 그리고 쓰기 트랜잭션 수수료다.
-# 잔액이 이보다 적으면 버퍼를 만들기 전에 멈춘다. 임대료는 클러스터마다 다르므로 RPC에 묻는다.
+# 비용. 처음 배포는 programdata 계정을 프로그램 크기에 딱 맞춘다(--max-len). 예전 CLI의 기본값(2배)이면
+# 임대료도 두 배다. 업그레이드는 새 프로그램이 더 크면 CLI가 programdata를 그만큼 늘린다(자동 extend).
+# 버퍼(37 + 크기 바이트) 임대료는 배포 마지막 단계에서 배포 지갑으로 돌아오지만 그때까지는 잔액에서 빠진다.
+#   처음 배포: 남는 비용 = programdata(45 + 크기) + program(36) 임대료 + 수수료
+#   업그레이드: 남는 비용 = 늘어난 바이트의 임대료 + 수수료
+# 잔액이 (버퍼 임대료 + 남는 비용)보다 적으면 버퍼를 만들기 전에 멈춘다. 임대료는 클러스터마다 다르므로 RPC에 묻는다.
 
 set -euo pipefail
 
@@ -29,12 +37,18 @@ if [ -f scripts/env.sh ]; then
   source scripts/env.sh >/dev/null
 fi
 
+NAME="${STPL_PROGRAM:-staple_vault}"
 KEYPAIR="${STPL_DEVNET_KEYPAIR:-$HOME/.config/solana/stpl-hackathon/devnet-admin.json}"
-PROGRAM_KEYPAIR="${STPL_PROGRAM_KEYPAIR:-$HOME/.config/solana/stpl-hackathon/staple_vault-program-keypair.json}"
+if [ "$NAME" = "staple_vault" ]; then
+  DEFAULT_PROGRAM_KEYPAIR="$HOME/.config/solana/stpl-hackathon/staple_vault-program-keypair.json"
+else
+  DEFAULT_PROGRAM_KEYPAIR="target/deploy/${NAME}-keypair.json"
+fi
+PROGRAM_KEYPAIR="${STPL_PROGRAM_KEYPAIR:-$DEFAULT_PROGRAM_KEYPAIR}"
 RPC_URL="${STPL_RPC_URL:-https://api.devnet.solana.com}"
-PROGRAM_SO="target/deploy/staple_vault.so"
+PROGRAM_SO="target/deploy/${NAME}.so"
 STATE_DIR="$APP_DIR/.devnet"
-BUFFER_KEYPAIR="$STATE_DIR/buffer.json"
+BUFFER_KEYPAIR="$STATE_DIR/buffer-${NAME}.json"
 
 for file in "$KEYPAIR" "$PROGRAM_KEYPAIR" "$PROGRAM_SO"; do
   [ -f "$file" ] || { echo "없다: $file" >&2; exit 1; }
@@ -42,7 +56,7 @@ done
 
 PROGRAM_ID="$(solana-keygen pubkey "$PROGRAM_KEYPAIR")"
 DEPLOYER="$(solana-keygen pubkey "$KEYPAIR")"
-APP_PROGRAM_ID="$(sed -n 's/^  "address": "\([1-9A-HJ-NP-Za-km-z]*\)",$/\1/p' "$APP_DIR/src/idl/staple_vault.json")"
+APP_PROGRAM_ID="$(sed -n 's/^  "address": "\([1-9A-HJ-NP-Za-km-z]*\)",$/\1/p' "$APP_DIR/src/idl/${NAME}.json")"
 if [ "$APP_PROGRAM_ID" != "$PROGRAM_ID" ]; then
   echo "프로그램 키 ${PROGRAM_ID} 와 앱 IDL 주소 ${APP_PROGRAM_ID} 가 다르다. 배포하지 않는다." >&2
   exit 1
@@ -53,13 +67,30 @@ sol() { awk -v l="$1" 'BEGIN { printf "%.9f", l / 1e9 }'; }
 
 SIZE="$(wc -c <"$PROGRAM_SO" | tr -d ' ')"
 BALANCE="$(solana balance "$DEPLOYER" --url "$RPC_URL" --lamports | awk '{print $1}')"
-PROGRAMDATA_RENT="$(lamports_rent $((SIZE + 45)))"
-PROGRAM_RENT="$(lamports_rent 36)"
-FEE_MARGIN=10000000 # 0.01 SOL. 쓰기 트랜잭션 약 320개의 기본 수수료와 우선 수수료, 재전송 여유.
-NEED=$((PROGRAMDATA_RENT + PROGRAM_RENT + FEE_MARGIN))
+BUFFER_RENT="$(lamports_rent $((SIZE + 37)))"
+FEE_MARGIN=$(((SIZE / 1000 + 50) * 20000)) # 쓰기 트랜잭션(1KB씩)마다 기본 수수료, 우선 수수료, 재전송 여유를 2만 lamports로 잡는다.
+CURRENT="$(solana program show "$PROGRAM_ID" --url "$RPC_URL" --keypair "$KEYPAIR" 2>/dev/null | awk '/Data Length:/ {print $3}' || true)"
+MAX_LEN_OPTS=()
+if [ -n "$CURRENT" ]; then
+  # 업그레이드. 더 커진 만큼만 programdata를 늘린다.
+  GROWTH=0
+  if [ "$SIZE" -gt "$CURRENT" ]; then
+    GROWTH=$(($(lamports_rent $((SIZE + 45))) - $(lamports_rent $((CURRENT + 45)))))
+  fi
+  KEEP=$((GROWTH + FEE_MARGIN))
+  echo "업그레이드  지금 ${CURRENT} 바이트 → ${SIZE} 바이트 (늘어난 임대료 $(sol "$GROWTH") SOL)"
+else
+  PROGRAMDATA_RENT="$(lamports_rent $((SIZE + 45)))"
+  PROGRAM_RENT="$(lamports_rent 36)"
+  KEEP=$((PROGRAMDATA_RENT + PROGRAM_RENT + FEE_MARGIN))
+  MAX_LEN_OPTS=(--max-len "$SIZE")
+  echo "처음 배포   programdata $(sol "$PROGRAMDATA_RENT") SOL, program $(sol "$PROGRAM_RENT") SOL"
+fi
+NEED=$((BUFFER_RENT + KEEP))
 echo "배포 지갑   ${DEPLOYER} (잔액 $(sol "$BALANCE") SOL)"
-echo "프로그램    ${PROGRAM_ID} (${SIZE} 바이트)"
-echo "필요 잔액   약 $(sol "$NEED") SOL (programdata $(sol "$PROGRAMDATA_RENT"), program $(sol "$PROGRAM_RENT"), 수수료 여유 $(sol "$FEE_MARGIN"))"
+echo "프로그램    ${NAME} ${PROGRAM_ID} (${SIZE} 바이트)"
+echo "남는 비용   약 $(sol "$KEEP") SOL (수수료 여유 $(sol "$FEE_MARGIN") 포함)"
+echo "필요 잔액   약 $(sol "$NEED") SOL (버퍼 임대료 $(sol "$BUFFER_RENT")는 끝나면 돌아온다)"
 echo "RPC         ${RPC_URL}"
 
 mkdir -p "$STATE_DIR"
@@ -95,7 +126,7 @@ solana program deploy \
   --keypair "$KEYPAIR" \
   --program-id "$PROGRAM_KEYPAIR" \
   --buffer "$BUFFER_KEYPAIR" \
-  --max-len "$SIZE" \
+  ${MAX_LEN_OPTS[@]+"${MAX_LEN_OPTS[@]}"} \
   ${SEND_OPTS[@]+"${SEND_OPTS[@]}"} \
   --max-sign-attempts 20 \
   --with-compute-unit-price 10000 \

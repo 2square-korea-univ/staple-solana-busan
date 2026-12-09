@@ -38,9 +38,11 @@ import {
   RATE_SCALE,
   type Numeraire,
   type VaultState,
+  formatUnits,
   guardRate,
   holdingOf,
   parseUnits,
+  prettyUnits,
   rateFrom,
   receiptPda,
   reservePda,
@@ -600,8 +602,18 @@ export const SOL_ASSETS: BasketAsset[] = [
   { symbol: "mINF", name: "Mock INF", decimals: 9, programId: TOKEN_2022_PROGRAM_ID, usdPrice: "1.3", cap: "1000000", maxWeightBps: 4_000, isRwa: false, grant: "5", seed: "2", deposit: "2" },
 ];
 
-/** staple-sol에 먼저 감싸 넣는 SOL. */
+/** staple-sol에 먼저 감싸 넣는 SOL(로컬 기본값). */
 export const SOL_SEED_WSOL = "10";
+
+/**
+ * 바스켓을 어디에 만드는지에 따라 달라지는 값.
+ * - `maxPriceAgeSecs`: 가격과 교환비 유효 시간. 로컬은 하루, devnet은 가격을 갱신하는 운영자가 없으니 심사 기간을 덮게 길게 둔다.
+ * - `airdrop`: 관리자 키에 에어드롭으로 SOL을 채울지. devnet은 에어드롭이 막혀 있어 미리 송금해 두고 false로 부른다.
+ * - `wsolSeed`: staple-sol에 먼저 감싸 넣는 SOL. devnet에서는 실제 잔액에서 나가므로 작게 둔다.
+ *   LST 시드 예치와 faucet 양도 같은 비율(wsolSeed ÷ 10)로 줄인다. 줄이지 않으면 LST 시드가 비중 한도 40%를 넘고,
+ *   faucet으로 받은 LST를 한 번에 넣어도 한도에 걸린다.
+ */
+export type BasketOptions = { maxPriceAgeSecs?: number; airdrop?: boolean; wsolSeed?: string };
 
 /** 랜딩처 세 곳. 상한은 tests/staple_vault_baskets.ts와 같다. 이름은 16바이트 안의 UTF-8. */
 export const USD_VENUES = [
@@ -621,7 +633,13 @@ const USD_POSITIONS = [
   { asset: 0, venue: 2, seed: "1000", borrow: "300", interest: "30", allocate: "300" },
 ];
 
-export type BasketReport = { admin: PublicKey; vault: PublicKey; mints: { mint: PublicKey; symbol: string }[] };
+export type BasketReport = {
+  admin: PublicKey;
+  vault: PublicKey;
+  mints: { mint: PublicKey; symbol: string; programId: PublicKey; faucet: boolean }[];
+  /** 상환 leg용 주소 조회 테이블(staple-usd만). */
+  lookupTable: PublicKey | null;
+};
 
 type Step = (text: string) => void;
 
@@ -658,7 +676,7 @@ function openFaucetIx(program: StapleProgram, admin: PublicKey, vault: PublicKey
 async function initializeBasket(
   program: StapleProgram,
   admin: Keypair,
-  params: { name: string; numeraire: Numeraire; bufferBps: number },
+  params: { name: string; numeraire: Numeraire; bufferBps: number; maxPriceAgeSecs: number },
   assets: { mint: PublicKey; asset: MockAsset; faucet: boolean }[],
 ) {
   const vault = vaultPda(program.programId, admin.publicKey);
@@ -666,7 +684,7 @@ async function initializeBasket(
   const first = new Transaction().add(
     await program.methods
       .initializeBasket({
-        maxPriceAgeSecs: 86_400,
+        maxPriceAgeSecs: params.maxPriceAgeSecs,
         name: params.name,
         numeraire: params.numeraire === "sol" ? { sol: {} } : { usd: {} },
         allocator: admin.publicKey,
@@ -705,6 +723,7 @@ export async function createUsdBasket(
   programId: PublicKey,
   admin: Keypair,
   onStep: Step = () => {},
+  options: BasketOptions = {},
 ): Promise<BasketReport> {
   const wallet = keypairWallet(admin);
   const program = makeProgram(connection, wallet, programId);
@@ -712,8 +731,10 @@ export async function createUsdBasket(
   const provider = program.provider as AnchorProvider;
   const vault = vaultPda(programId, admin.publicKey);
 
-  onStep("관리자 키에 로컬 SOL 지급");
-  await fund(connection, admin.publicKey, 20);
+  if (options.airdrop !== false) {
+    onStep("관리자 키에 로컬 SOL 지급");
+    await fund(connection, admin.publicKey, 20);
+  }
 
   onStep("모의 달러 토큰 4종 발행 (발행 권한은 faucet으로)");
   const mints: PublicKey[] = [];
@@ -730,7 +751,7 @@ export async function createUsdBasket(
   await initializeBasket(
     program,
     admin,
-    { name: "staple-usd", numeraire: "usd", bufferBps: 2_000 },
+    { name: "staple-usd", numeraire: "usd", bufferBps: 2_000, maxPriceAgeSecs: options.maxPriceAgeSecs ?? 86_400 },
     USD_ASSETS.map((asset, index) => ({ mint: mints[index], asset, faucet: true })),
   );
 
@@ -945,12 +966,13 @@ export async function createUsdBasket(
   onStep("상환용 주소 조회 테이블 만들기");
   const state = (await fetchVault(program, admin.publicKey))!;
   const books = await fetchVenueBooks(connection, state);
-  await createLookupTable(provider, basketTableAddresses(programId, state, books));
+  const table = await createLookupTable(provider, basketTableAddresses(programId, state, books));
 
   return {
     admin: admin.publicKey,
     vault,
-    mints: USD_ASSETS.map((asset, index) => ({ mint: mints[index], symbol: asset.symbol })),
+    mints: USD_ASSETS.map((asset, index) => ({ mint: mints[index], symbol: asset.symbol, programId: asset.programId, faucet: true })),
+    lookupTable: table.key,
   };
 }
 
@@ -960,16 +982,28 @@ export async function createSolBasket(
   programId: PublicKey,
   admin: Keypair,
   onStep: Step = () => {},
+  options: BasketOptions = {},
 ): Promise<BasketReport> {
   const program = makeProgram(connection, keypairWallet(admin), programId);
   const vault = vaultPda(programId, admin.publicKey);
 
-  onStep("관리자 키에 로컬 SOL 지급");
-  await fund(connection, admin.publicKey, 20);
+  if (options.airdrop !== false) {
+    onStep("관리자 키에 로컬 SOL 지급");
+    await fund(connection, admin.publicKey, 20);
+  }
+  const wsolSeed = options.wsolSeed ?? SOL_SEED_WSOL;
+  const scaled = (value: string, decimals: number) =>
+    (parseUnits(value, decimals) * parseUnits(wsolSeed, 9)) / parseUnits(SOL_SEED_WSOL, 9);
+  const assets = SOL_ASSETS.map((asset) => ({
+    ...asset,
+    seed: formatUnits(scaled(asset.seed, asset.decimals), asset.decimals),
+    deposit: formatUnits(scaled(asset.deposit, asset.decimals), asset.decimals),
+    grant: formatUnits(scaled(asset.grant, asset.decimals), asset.decimals),
+  }));
 
   onStep("모의 LST 3종 발행 (발행 권한은 faucet으로)");
   const mints: PublicKey[] = [];
-  for (const asset of SOL_ASSETS) {
+  for (const asset of assets) {
     mints.push(
       await createMockMint(connection, admin, asset, {
         faucet: { programId, vault },
@@ -990,15 +1024,17 @@ export async function createSolBasket(
     isRwa: false,
     grant: "0",
   };
-  await initializeBasket(program, admin, { name: "staple-sol", numeraire: "sol", bufferBps: 0 }, [
+  await initializeBasket(program, admin, { name: "staple-sol", numeraire: "sol", bufferBps: 0, maxPriceAgeSecs: options.maxPriceAgeSecs ?? 86_400 }, [
     { mint: NATIVE_MINT, asset: wsol, faucet: false },
-    ...SOL_ASSETS.map((asset, index) => ({ mint: mints[index], asset, faucet: true })),
+    ...assets.map((asset, index) => ({ mint: mints[index], asset, faucet: true })),
   ]);
 
-  onStep("시드 예치 (wSOL 10, mJitoSOL 3, mMSOL 2, mINF 2)");
+  onStep(
+    `시드 예치 (wSOL ${wsolSeed}, ${assets.map((asset) => `${asset.symbol} ${prettyUnits(parseUnits(asset.deposit, asset.decimals), asset.decimals, 0)}`).join(", ")})`,
+  );
   await seedDeposits(program, admin.publicKey, [
-    { mint: NATIVE_MINT, programId: TOKEN_PROGRAM_ID, amount: parseUnits(SOL_SEED_WSOL, 9) },
-    ...SOL_ASSETS.map((asset, index) => ({
+    { mint: NATIVE_MINT, programId: TOKEN_PROGRAM_ID, amount: parseUnits(wsolSeed, 9) },
+    ...assets.map((asset, index) => ({
       mint: mints[index],
       programId: asset.programId,
       amount: parseUnits(asset.deposit, asset.decimals),
@@ -1007,7 +1043,11 @@ export async function createSolBasket(
   return {
     admin: admin.publicKey,
     vault,
-    mints: [{ mint: NATIVE_MINT, symbol: "wSOL" }, ...SOL_ASSETS.map((asset, index) => ({ mint: mints[index], symbol: asset.symbol }))],
+    mints: [
+      { mint: NATIVE_MINT, symbol: "wSOL", programId: TOKEN_PROGRAM_ID, faucet: false },
+      ...assets.map((asset, index) => ({ mint: mints[index], symbol: asset.symbol, programId: asset.programId, faucet: true })),
+    ],
+    lookupTable: null,
   };
 }
 

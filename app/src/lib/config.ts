@@ -29,11 +29,36 @@ export const PROGRAM_ID = new PublicKey(env.VITE_STPL_PROGRAM_ID || idl.address)
 export const DEFAULT_VAULT_ADMIN: string | undefined =
   env.VITE_STPL_VAULT_ADMIN || (CLUSTER === "devnet" ? devnet.vaultAdmin ?? undefined : undefined);
 
+/** 배포 기록의 바스켓 하나(devnet). `app/scripts/devnet-baskets.ts`가 쓴다. */
+export type DeployedBasket = {
+  name: string;
+  admin: string;
+  vault: string;
+  assets: { symbol: string; mint: string }[];
+  lookupTable: string | null;
+};
+
+const DEVNET_BASKETS: DeployedBasket[] =
+  CLUSTER === "devnet" ? ((devnet as { baskets?: DeployedBasket[] }).baskets ?? []) : [];
+
 /** 배포 기록에 있는 모의 자산 기호(mint 주소 → 기호). SPL Token mint에는 온체인 이름이 없다. */
 export const KNOWN_SYMBOLS: Record<string, string> =
   CLUSTER === "devnet"
-    ? Object.fromEntries((devnet.assets as { mint: string; symbol: string }[]).map((asset) => [asset.mint, asset.symbol]))
+    ? Object.fromEntries(
+        [...(devnet.assets as { mint: string; symbol: string }[]), ...DEVNET_BASKETS.flatMap((basket) => basket.assets)].map(
+          (asset) => [asset.mint, asset.symbol],
+        ),
+      )
     : {};
+
+/** 배포 기록에 있는 금고(관리자 주소와 이름). 금고 고르기가 처음부터 보여 준다. 이름이 빈 칸이면 시연 금고다. */
+export const DEPLOYED_VAULTS: { admin: string; name: string }[] =
+  CLUSTER === "devnet"
+    ? [
+        ...DEVNET_BASKETS.map((basket) => ({ admin: basket.admin, name: basket.name })),
+        ...(devnet.vaultAdmin ? [{ admin: devnet.vaultAdmin, name: "" }] : []),
+      ]
+    : [];
 
 /** devnet SOL을 사람이 받는 곳. devnet RPC의 에어드롭은 막혀 있다. */
 export const DEVNET_SOL_FAUCET = "https://faucet.solana.com";
