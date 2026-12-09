@@ -33,6 +33,8 @@ code { font-family: var(--mono); font-size: .9em; }
 /* 골격 */
 .action-title { font-size: 80px; max-width: 1560px; }
 .action-title.s { font-size: 56px; line-height: 1.15; }
+/* WeasyPrint가 한 줄에 들어가는 제목을 두 줄 높이로 잡는 경우가 있어, 한 줄 제목은 줄바꿈을 막는다 */
+.action-title.one-line { white-space: nowrap; }
 .eyebrow.ko { font-size: 17px; }
 .eyebrow.quiet { color: var(--mute); }
 .eyebrow.quiet::before { background: var(--faint); }
@@ -79,6 +81,12 @@ code { font-family: var(--mono); font-size: .9em; }
 .flow .node .d { font-size: 23px; }
 .flow .node .r { margin-top: 18px; font-family: var(--mono); font-size: 23px; color: var(--ink); }
 .flow .node.wide { flex: 2; }
+/* 7. 바스켓: 위 .split과 같은 이유로 칸 폭을 고정한다 (1520 = 440 + 440 + 640) */
+.flow.fixed .node { flex: none; width: 440px; }
+.flow.fixed .node.wide { width: 640px; }
+/* 한글 결과 줄은 모노 글꼴의 넓은 띄어쓰기를 피하고, 명령 이름만 code로 모노 글꼴을 쓴다 */
+.flow.fixed .node .r { font-family: inherit; }
+.flow.fixed .node .r code { font-size: 1em; }
 
 /* 5. 시연 */
 .split { display: flex; gap: 64px; align-items: flex-start; }
@@ -93,7 +101,7 @@ code { font-family: var(--mono); font-size: .9em; }
 .runlog .r.no { color: var(--neg); }
 
 /* 6. 규칙 */
-.rule-shot { margin-top: 26px; border-radius: 14px; border: 1px solid var(--line); height: 340px; width: auto; max-width: 100%; }
+.rule-shot { margin-top: 26px; border-radius: 14px; border: 1px solid var(--line); height: 420px; width: auto; max-width: 100%; }
 .col.wide { flex: 1.45 1 0; }
 
 /* 7, 11. 스탯 */
@@ -136,7 +144,7 @@ code { font-family: var(--mono); font-size: .9em; }
 .cmp tr.us th, .cmp tr.us td { color: var(--ink); border-bottom-color: var(--line-strong); }
 
 /* 12. 로드맵 */
-.timeline .tstep { width: 23%; }
+.timeline .tstep { width: 18.5%; }
 .tstep .tm { font-size: 17px; }
 .tstep .lb { font-size: 29px; font-weight: 600; }
 .tstep .sb { font-size: 23px; color: var(--body); }
