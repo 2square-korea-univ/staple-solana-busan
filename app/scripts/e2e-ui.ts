@@ -144,6 +144,18 @@ async function outcomeText(page: Page, scope: string) {
   })()`);
 }
 
+/** 금고 NAV 숫자. 작업이 끝난 뒤 앱이 금고를 다시 읽어 이 값이 바뀔 때까지 기다리는 데 쓴다. */
+const NAV_TEXT = `(document.querySelector(".summary__figure .hero-figure__value")?.textContent ?? "")`;
+const navText = (page: Page) => page.eval<string>(NAV_TEXT);
+
+/**
+ * 작업이 끝나면 앱이 금고를 다시 읽는다. 그 전에 다음 상환 계획을 짜면 옛 금고 구성으로 하한을 잡아
+ * SlippageExceeded로 거절된다. 화면의 NAV가 바뀔 때까지 기다린다.
+ */
+async function waitNavChange(page: Page, label: string, before: string) {
+  await page.waitFor(label, `${NAV_TEXT} !== ${JSON.stringify(before)}`);
+}
+
 /** 단추를 누른 뒤 결과 카드가 before와 다른 완료나 실패로 바뀔 때까지 기다린다. */
 async function settle(page: Page, label: string, scope: string, before: string, timeoutMs = 60_000) {
   const until = Date.now() + timeoutMs;
@@ -220,15 +232,19 @@ async function run(page: Page) {
   await page.fill("#deposit-amount", "1000");
   await page.waitFor("받을 staple-usd 미리보기", `document.querySelector(".receive__figure")?.textContent === "1,000.00"`);
   const depBefore = await outcomeText(page, ".actions");
+  const navBeforeDeposit = await navText(page);
   check("예치하기 누름", await page.click("예치하기", ".actions"));
   await settle(page, "1,000 mUSDC 예치", ".actions", depBefore);
+  await waitNavChange(page, "예치 뒤 NAV 갱신", navBeforeDeposit);
 
   check("상환 탭", await page.click("상환", ".tabs"));
   await page.fill("#redeem-amount", "100");
   await page.waitFor("버퍼만 쓰는 상환 경로", `[...document.querySelectorAll(".route")].every((el) => el.textContent.includes("버퍼에서"))`);
   const r100Before = await outcomeText(page, ".actions");
+  const navBeforeRedeem = await navText(page);
   check("상환하기(100) 누름", await page.click("상환하기", ".actions"));
   await settle(page, "100 staple-usd 상환(버퍼)", ".actions", r100Before, 90_000);
+  await waitNavChange(page, "상환 뒤 NAV 갱신", navBeforeRedeem);
 
   await page.fill("#redeem-amount", "850");
   await page.waitFor("Save형에서 꺼내는 경로", `document.querySelector(".actions")?.innerText.includes("Save형에서 꺼냄")`);

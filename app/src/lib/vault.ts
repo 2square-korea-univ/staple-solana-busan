@@ -128,7 +128,8 @@ export async function fetchVault(program: StapleProgram, admin: PublicKey): Prom
         isRwa: slot.isRwa,
       }),
     ),
-    name: nameOf(raw.name),
+    // name 필드가 생기기 전에 만든 금고(devnet 시연 금고)는 이 자리가 0바이트로 읽힌다. 그 금고가 STAPLE이다.
+    name: nameOf(raw.name) || "STAPLE",
     numeraire: "sol" in raw.numeraire ? "sol" : "usd",
     allocator: raw.allocator,
     bufferBps: raw.bufferBps,

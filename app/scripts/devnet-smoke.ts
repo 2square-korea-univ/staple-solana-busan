@@ -77,6 +77,8 @@ async function main() {
   }
 
   let vault = (await fetchVault(program, admin))!;
+  // 이름 필드가 생기기 전에 만든 금고다. 화면이 제목과 관리자 탭을 이 이름으로 고른다.
+  check("시연 금고 이름", vault.name, "STAPLE");
   const infos = await fetchMintInfos(connection, vault.assets.map((slot) => slot.mint));
   const mints = infos.map((info) => info.mint);
   const navBefore = await simulateNav(program, vault);

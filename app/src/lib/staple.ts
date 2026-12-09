@@ -71,7 +71,7 @@ export type VaultState = {
   totalShares: bigint;
   maxPriceAgeSecs: number;
   assets: Slot[];
-  /** 금고·지분 토큰 이름. 시연 금고는 "STAPLE". */
+  /** 금고·지분 토큰 이름. 시연 금고는 "STAPLE"(이름 필드 없이 만든 옛 금고도 "STAPLE"로 읽는다). */
   name: string;
   numeraire: Numeraire;
   allocator: PublicKey;
