@@ -1,6 +1,6 @@
 """Frame renderer for the hackathon videos: PIL draws each 1920x1080 frame, ffmpeg encodes.
 
-Timing is driven by narration. Every narration line is synthesized on its own with macOS `say`,
+Timing is driven by narration. Every narration line is synthesized on its own (OpenAI TTS, or macOS `say`),
 so subtitle times are the real audio times, not an estimate.
 """
 import array
@@ -61,7 +61,7 @@ SPOKEN = [
     ("staple-usd", "스테이플 유에스디"), ("staple-sol", "스테이플 솔"), ("STAPLE", "스테이플"),
     ("mUSDC", "엠 유에스디씨"), ("USDC", "유에스디씨"), ("USDT", "유에스디티"), ("PYUSD", "파이유에스디"),
     ("USDY", "유에스디와이"), ("JitoSOL", "지토솔"), ("mSOL", "엠솔"), ("INF", "인프"), ("SOL", "솔"),
-    ("BPLR", "비피엘알"), ("NAV", "나브"), ("DeFi", "디파이"), ("devnet", "데브넷"), ("Kamino", "카미노"),
+    ("BPLR", "비피엘알"), ("NAV", "엔에이브이"), ("DeFi", "디파이"), ("Kamino", "카미노"),
     ("Save", "세이브"), ("marginfi", "마진파이"), ("Jupiter JLP", "주피터 제이엘피"), ("Pyth", "피스"),
     ("A가", "에이가"), ("B가", "비가"), ("1인", "일인"),
 ]
@@ -73,14 +73,90 @@ def speakify(text):
     return text
 
 
+TTS_ENGINE = os.environ.get("STPL_TTS", "openai")
+OPENAI_VOICE = os.environ.get("STPL_TTS_VOICE", "marin")
+OPENAI_SPEED = float(os.environ.get("STPL_TTS_SPEED", "1.2"))
+OPENAI_MODEL = "gpt-4o-mini-tts"
+OPENAI_SR = 24000
+TTS_STYLE = ("차분하고 자신감 있는 한국어 발표자 톤. 또박또박 발음하고, 너무 빠르지 않게. "
+             "해커톤 심사위원 앞에서 제품을 설명하듯 자연스럽고 따뜻하게. 문장 끝을 흐리지 않는다.")
+
+
+def _trim_silence(pcm, sr, thresh=300, keep=0.06):
+    """Cut leading and trailing near-silence so scene timing follows the spoken words."""
+    n = len(pcm)
+    i = next((k for k in range(n) if abs(pcm[k]) > thresh), 0)
+    j = next((k for k in range(n - 1, -1, -1) if abs(pcm[k]) > thresh), n - 1)
+    pad = int(keep * sr)
+    return pcm[max(0, i - pad):min(n, j + pad)]
+
+
+def openai_tts(text, path, voice):
+    import json
+    import urllib.error
+    import urllib.request
+
+    body = {"model": OPENAI_MODEL, "voice": voice, "input": text, "instructions": TTS_STYLE, "response_format": "pcm",
+            "speed": OPENAI_SPEED}
+    req = urllib.request.Request("https://api.openai.com/v1/audio/speech", data=json.dumps(body).encode(),
+                                 headers={"Authorization": "Bearer " + os.environ["OPENAI_API_KEY"],
+                                          "Content-Type": "application/json"})
+    for attempt in range(4):
+        try:
+            with urllib.request.urlopen(req, timeout=180) as r:
+                raw = r.read()
+            break
+        except urllib.error.HTTPError as e:
+            if e.code in (429, 500, 502, 503) and attempt < 3:
+                import time
+                time.sleep(2 + attempt * 3)
+                continue
+            raise SystemExit(f"OpenAI TTS failed: HTTP {e.code}")
+    pcm = _trim_silence(array.array("h", raw), OPENAI_SR)
+    tmp = path + ".part"
+    with wave.open(tmp, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(OPENAI_SR)
+        w.writeframes(pcm.tobytes())
+    os.replace(tmp, path)
+
+
+def tts_path(text, cache_dir, voice="Yuna", rate=205):
+    if TTS_ENGINE == "openai":
+        key = f"openai|{OPENAI_MODEL}|{OPENAI_VOICE}|{OPENAI_SPEED}|{TTS_STYLE}|{text}"
+    else:
+        key = f"{voice}|{rate}|{text}"
+    return os.path.join(cache_dir, hashlib.sha1(key.encode()).hexdigest()[:16] + ".wav")
+
+
 def tts(text, cache_dir, voice="Yuna", rate=205):
     os.makedirs(cache_dir, exist_ok=True)
-    key = hashlib.sha1(f"{voice}|{rate}|{text}".encode()).hexdigest()[:16]
-    path = os.path.join(cache_dir, f"{key}.wav")
+    path = tts_path(text, cache_dir, voice, rate)
     if not os.path.exists(path):
-        subprocess.run(["say", "-v", voice, "-r", str(rate), f"--data-format=LEI16@{SR}", "-o", path, text], check=True)
+        if TTS_ENGINE == "openai":
+            openai_tts(text, path, OPENAI_VOICE)
+        else:
+            subprocess.run(["say", "-v", voice, "-r", str(rate), f"--data-format=LEI16@{SR}", "-o", path, text],
+                           check=True)
     with wave.open(path) as w:
         return path, w.getnframes() / w.getframerate()
+
+
+def tts_label(voice="Yuna"):
+    if TTS_ENGINE == "openai":
+        return f"OpenAI `{OPENAI_MODEL}` 목소리 `{OPENAI_VOICE}`(speed {OPENAI_SPEED})"
+    return f"macOS `say -v {voice}`"
+
+
+def prefetch(texts, cache_dir, voice="Yuna", rate=205, workers=6):
+    """Synthesize all lines up front, several at a time, so a build makes one pass of API calls."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    todo = [t for t in dict.fromkeys(texts) if not os.path.exists(tts_path(t, cache_dir, voice, rate))]
+    with ThreadPoolExecutor(workers) as ex:
+        list(ex.map(lambda t: tts(t, cache_dir, voice, rate), todo))
+    return len(todo)
 
 
 class Scene:
@@ -377,15 +453,23 @@ def subtitle_image(text, maxw=1640, size=42):
     return im
 
 
+# The TTS voice peaks near -3 dBFS with a mean around -21.5 dB; a fixed lift keeps peaks under 0 dBFS.
+AUDIO_GAIN = "volume=2.5dB"
+
+
 def srt_time(x):
     ms = int(round(x * 1000))
     return f"{ms // 3600000:02d}:{ms // 60000 % 60:02d}:{ms // 1000 % 60:02d},{ms % 1000:03d}"
 
 
 def build(scenes, out_mp4, out_srt, out_md, cache_dir, title, voice="Yuna", rate=205, xfade=0.5,
-          sub_bottom=34, sub_size=42, sub_maxw=1640, preview_dir=None, preview_times=()):
+          sub_bottom=34, sub_size=42, sub_maxw=1640, end_hold=1.0, preview_dir=None, preview_times=()):
+    made = prefetch([sp for s in scenes for _, sp in s.lines], cache_dir, voice, rate)
+    print(f"tts: {tts_label(voice)}, {made} new lines")
     for s in scenes:
         s.prepare(cache_dir, voice, rate)
+    # Hold the last frame a moment so the closing fade never lands on the final words.
+    scenes[-1].dur += end_hold
     starts, t = [], 0.0
     for s in scenes:
         starts.append(t)
@@ -399,17 +483,19 @@ def build(scenes, out_mp4, out_srt, out_md, cache_dir, title, voice="Yuna", rate
     for a, b in zip(events, events[1:]):
         a[1] = min(a[1], b[0] - 0.05)
 
-    pcm = array.array("h", bytes(2 * (int(total * SR) + SR)))
+    with wave.open(events[0][3]) as w_:
+        sr = w_.getframerate()
+    pcm = array.array("h", bytes(2 * (int(total * sr) + sr)))
     for st, _, _, path in events:
         with wave.open(path) as w_:
             data = array.array("h", w_.readframes(w_.getnframes()))
-        i0 = int(st * SR)
+        i0 = int(st * sr)
         pcm[i0:i0 + len(data)] = data
     wav_path = os.path.join(cache_dir, os.path.basename(out_mp4) + ".wav")
     with wave.open(wav_path, "wb") as w_:
         w_.setnchannels(1)
         w_.setsampwidth(2)
-        w_.setframerate(SR)
+        w_.setframerate(sr)
         w_.writeframes(pcm.tobytes())
 
     with open(out_srt, "w") as f:
@@ -417,7 +503,7 @@ def build(scenes, out_mp4, out_srt, out_md, cache_dir, title, voice="Yuna", rate
             f.write(f"{i}\n{srt_time(a)} --> {srt_time(b)}\n{disp}\n\n")
 
     with open(out_md, "w") as f:
-        f.write(f"# {title}\n\n길이 {total:.1f}초, 1920x1080 30fps. 내레이션은 macOS `say -v {voice}`로 만들었다.\n\n")
+        f.write(f"# {title}\n\n길이 {total:.1f}초, 1920x1080 30fps. 내레이션은 {tts_label(voice)}로 만들었다.\n\n")
         f.write("| 시간 | 장면 | 내레이션 |\n| --- | --- | --- |\n")
         for s, s0 in zip(scenes, starts):
             name = s.title or getattr(s, "name", "")
@@ -428,7 +514,7 @@ def build(scenes, out_mp4, out_srt, out_md, cache_dir, title, voice="Yuna", rate
     nframes = int(math.ceil(total * FPS))
     cmd = ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", str(FPS),
            "-i", "-", "-i", wav_path, "-c:v", "libx264", "-preset", "medium", "-crf", "19", "-pix_fmt", "yuv420p",
-           "-c:a", "aac", "-b:a", "160k", "-ar", "48000", "-af", "afade=t=out:st=%.2f:d=0.8" % (total - 0.9),
+           "-c:a", "aac", "-b:a", "160k", "-ar", "48000", "-af", AUDIO_GAIN + ",afade=t=out:st=%.2f:d=0.8" % (total - 0.9),
            "-movflags", "+faststart", "-shortest", out_mp4]
     proc = subprocess.Popen(cmd, stdin=subprocess.PIPE)
     want = {int(x * FPS) for x in preview_times}
