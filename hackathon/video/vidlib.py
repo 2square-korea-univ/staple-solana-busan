@@ -324,8 +324,9 @@ def draw_chrome(frame, t, tchip, tagchip, tag_left=False):
 class Graphic(Scene):
     """Motion-graphic scene drawn from code. draw(frame, d, t, scene) paints onto a dark canvas."""
 
-    def __init__(self, lines, draw, title=None, min_dur=0.0, bg=INK):
+    def __init__(self, lines, draw, title=None, min_dur=0.0, bg=INK, name=None):
         super().__init__(lines, title, min_dur)
+        self.name = name or title or ""
         self.draw, self.bg = draw, bg
         self.title_chip = title_chip(title) if title else None
 
