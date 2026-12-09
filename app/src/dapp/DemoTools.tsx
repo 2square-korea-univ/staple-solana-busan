@@ -6,7 +6,7 @@ import { airdrop, claimFaucets, type FaucetState, type StapleProgram } from "../
 import { DemoWalletAdapter, DemoWalletName, demoWalletKeys } from "./demoWallet";
 import type { ActionResult, ActivityEntry, VaultView } from "./hooks";
 import { labelFor } from "./labels";
-import { Spinner } from "./ui";
+import { Info, Spinner } from "./ui";
 
 type Run = (label: string, action: () => Promise<ActionResult>) => Promise<ActivityEntry>;
 
@@ -44,15 +44,15 @@ export function DemoTools({
     if (inline) {
       return (
         <div className="step-tools">
-          <p className="step-tools__note">
-            {IS_LOCAL
-              ? "오른쪽 위에서 데모 지갑을 연결하면 받기 버튼이 나온다."
-              : "Phantom이나 Solflare를 devnet으로 맞춰 연결한다. 수수료용 devnet SOL이 필요하다."}
-          </p>
-          {!IS_LOCAL && (
-            <a className="btn btn--quiet btn--small" href={DEVNET_SOL_FAUCET} target="_blank" rel="noreferrer">
-              devnet SOL 받기
-            </a>
+          {IS_LOCAL ? (
+            <p className="step-tools__note">오른쪽 위에서 데모 지갑을 연결하면 받기 버튼이 나온다.</p>
+          ) : (
+            <div className="step-tools__row">
+              <a className="btn btn--soft btn--small" href={DEVNET_SOL_FAUCET} target="_blank" rel="noreferrer">
+                devnet SOL 받기
+              </a>
+              <Info>Phantom이나 Solflare를 devnet으로 맞춰 연결한다. 수수료용 devnet SOL이 필요하다.</Info>
+            </div>
           )}
         </div>
       );

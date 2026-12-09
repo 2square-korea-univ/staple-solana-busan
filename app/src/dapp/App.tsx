@@ -20,7 +20,7 @@ import {
 } from "./hooks";
 import { Setup } from "./Setup";
 import { labelFor } from "./labels";
-import { VaultOverview } from "./VaultOverview";
+import { VaultDetails, VaultSummary } from "./VaultOverview";
 import { WalletMenu } from "./WalletMenu";
 
 const host = (() => {
@@ -76,8 +76,8 @@ export function App({ demo }: { demo: DemoWalletAdapter }) {
             staple
           </a>
           <p className="bar__network" role="status">
-            <span>{CLUSTER}</span>
-            <span className="mono muted">{host}</span>
+            <span className="bar__cluster">{CLUSTER}</span>
+            <span className="bar__host">{host}</span>
             <span className={chain === "ok" ? "live" : chain === "checking" ? "muted" : "stale"}>
               {chain === "ok" ? "연결됨" : chain === "checking" ? "확인 중" : chain === "down" ? "응답 없음" : "프로그램 없음"}
             </span>
@@ -157,8 +157,8 @@ export function App({ demo }: { demo: DemoWalletAdapter }) {
 
         {view && (
           <div className="workspace">
-            <div className="workspace__main">
-              <VaultOverview view={view} now={now} />
+            <div className="workspace__summary">
+              <VaultSummary view={view} />
             </div>
             <aside className="workspace__side">
               <Actions
@@ -174,6 +174,9 @@ export function App({ demo }: { demo: DemoWalletAdapter }) {
               />
               <Holdings view={view} holdings={holdings} />
             </aside>
+            <div className="workspace__details">
+              <VaultDetails view={view} now={now} />
+            </div>
           </div>
         )}
 
